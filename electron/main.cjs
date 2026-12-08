@@ -36,6 +36,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      webviewTag: true,
     },
   };
   const icon = iconPath();
@@ -106,8 +107,7 @@ ipcMain.handle('fs:listDir', async (_e, dirPath) => {
 
 ipcMain.handle('fs:readFile', async (_e, filePath) => {
   try {
-    const content = await fs.readFile(filePath, 'utf8');
-    return { ok: true, content };
+    return { ok: true, content: await fs.readFile(filePath, 'utf8') };
   } catch (err) {
     return { ok: false, error: err.message };
   }

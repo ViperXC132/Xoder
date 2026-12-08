@@ -3,8 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import TitleBar from './components/TitleBar';
 import FileExplorer from './components/FileExplorer';
+import Browser from './components/Browser';
+import Skills from './components/Skills';
+import SettingsPage from './components/SettingsPage';
 import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
-import type { ToolCall, ToolResult } from './lib/tools';
+import { toolLabel, type ToolCall, type ToolResult } from './lib/tools';
 
 type Settings = {
   key: string;
@@ -13,6 +16,11 @@ type Settings = {
   autoApprove: boolean;
   maxToolRounds: number;
   shell: 'cmd' | 'pwsh';
+};
+
+type Account = {
+  name: string;
+  setupDone: boolean;
 };
 
 type Session = {
@@ -24,9 +32,11 @@ type Session = {
 
 type ActivityItem =
   | { kind: 'text'; text: string }
-  | { kind: 'tool'; call: ToolCall; result?: ToolResult; status: 'running' | 'done' | 'denied' }
+  | { kind: 'tool'; call: ToolCall; result?: ToolResult; status: 'running' | 'done' }
   | { kind: 'error'; text: string }
-  | { kind: 'status'; text: string };
+  | { kind: 'user'; text: string };
+
+type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings';
 
 const DEFAULTS: Settings = {
   key: '',
@@ -38,10 +48,10 @@ const DEFAULTS: Settings = {
 };
 
 const STARTERS = [
-  'Create a Vite + React + Tailwind todo app with localStorage',
-  'Scaffold a simple Express API with one /health route and package.json',
-  'Make a Phaser 3 snake game in a single index.html',
-  'Initialize a Node CLI that prints hello and add a README',
+  'Create a Vite + React + Tailwind todo app',
+  'Scaffold an Express API with /health',
+  'Make a Phaser snake game in one HTML file',
+  'Build a simple Node CLI that prints hello',
 ];
 
 function useStored<T>(name: string, init: T) {
@@ -61,18 +71,29 @@ function useStored<T>(name: string, init: T) {
   return [v, setV] as const;
 }
 
+const NAV: { id: View; label: string; icon: string }[] = [
+  { id: 'chat', label: 'Chat', icon: '✦' },
+  { id: 'files', label: 'Files', icon: '☰' },
+  { id: 'browser', label: 'Browser', icon: '◎' },
+  { id: 'skills', label: 'Skills', icon: '⚡' },
+  { id: 'settings', label: 'Settings', icon: '⚙' },
+];
+
 export default function App() {
-  const [sessions, setSessions] = useStored<Session[]>('xoder.sessions.v2', []);
-  const [settings, setSettings] = useStored<Settings>('xoder.settings.v2', DEFAULTS);
+  const [account, setAccount] = useStored<Account>('xoder.account', { name: '', setupDone: false });
+  const [sessions, setSessions] = useStored<Session[]>('xoder.sessions.v3', []);
+  const [settings, setSettings] = useStored<Settings>('xoder.settings.v3', DEFAULTS);
+  const [skills, setSkills] = useStored<string[]>('xoder.skills', ['web', 'api']);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [model, setModel] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [view, setView] = useState<View>('chat');
   const [workspace, setWorkspace] = useState('');
-  const [rightTab, setRightTab] = useState<'files' | 'activity'>('files');
   const [openFile, setOpenFile] = useState<{ path: string; content: string } | null>(null);
   const [fileRefresh, setFileRefresh] = useState(0);
+  const [setupName, setSetupName] = useState('');
+  const [setupKey, setSetupKey] = useState('');
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const isElectron = !!window.xoder?.isElectron;
@@ -94,13 +115,17 @@ export default function App() {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activity.length, busy]);
 
-  const patchSession = useCallback((id: string, fn: (s: Session) => Session) => {
-    setSessions((all) => all.map((s) => (s.id === id ? fn(s) : s)));
-  }, [setSessions]);
+  const patchSession = useCallback(
+    (id: string, fn: (s: Session) => Session) => {
+      setSessions((all) => all.map((s) => (s.id === id ? fn(s) : s)));
+    },
+    [setSessions]
+  );
 
   const newSession = () => {
     setActiveId(null);
     setOpenFile(null);
+    setView('chat');
   };
 
   const removeSession = (id: string) => {
@@ -108,46 +133,67 @@ export default function App() {
     if (id === activeId) newSession();
   };
 
+  const newFolder = async () => {
+    if (!window.xoder || !workspace) return;
+    const name = prompt('Folder name');
+    if (!name?.trim()) return;
+    const sep = workspace.includes('\\') ? '\\' : '/';
+    const full = workspace.replace(/[\\/]$/, '') + sep + name.trim();
+    await window.xoder.createFolder(full);
+    setFileRefresh((n) => n + 1);
+    setView('files');
+  };
+
+  const finishSetup = () => {
+    if (!setupName.trim()) return;
+    const next = { ...settings };
+    if (setupKey.trim()) next.key = setupKey.trim();
+    setSettings(next);
+    setAccount({ name: setupName.trim(), setupDone: true });
+  };
+
   const send = async (text: string) => {
     const q = text.trim();
     if (!q || busy) return;
     if (!settings.key || !models.length) {
-      setShowSettings(true);
+      setView('settings');
       return;
     }
     if (!isElectron) {
-      alert('Xoder agent needs the desktop app to create files and run commands.\n\nRun: npm run desktop');
+      alert('Desktop app required for the agent.\n\nnpm run desktop');
       return;
     }
 
     setInput('');
     setBusy(true);
+    setView('chat');
 
     let id = activeId;
     let history: AgentMessage[] = [];
 
     if (!id) {
       id = crypto.randomUUID();
-      const sess: Session = {
-        id,
-        title: q.slice(0, 56),
-        messages: [],
-        activity: [{ kind: 'text', text: q }],
-      };
-      // user bubble stored as activity text with marker — we'll style first as user
-      setSessions((s) => [{ ...sess, activity: [{ kind: 'status', text: `You: ${q}` }] }, ...s]);
+      setSessions((s) => [
+        { id, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }] },
+        ...s,
+      ]);
       setActiveId(id);
     } else {
       history = session?.messages ?? [];
       patchSession(id, (s) => ({
         ...s,
-        activity: [...s.activity, { kind: 'status', text: `You: ${q}` }],
+        activity: [...s.activity, { kind: 'user', text: q }],
       }));
     }
 
     const sid = id!;
     const ac = new AbortController();
     abortRef.current = ac;
+
+    const skillHint =
+      skills.length > 0
+        ? `\nPreferred skills: ${skills.join(', ')}.`
+        : '';
 
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
@@ -161,32 +207,20 @@ export default function App() {
           }
           return { ...s, activity: act };
         });
-      } else if (e.type === 'status' && e.text) {
-        patchSession(sid, (s) => ({
-          ...s,
-          activity: [...s.activity, { kind: 'status', text: e.text! }],
-        }));
       } else if (e.type === 'tool_start' && e.tool) {
         patchSession(sid, (s) => ({
           ...s,
           activity: [...s.activity, { kind: 'tool', call: e.tool!, status: 'running' }],
         }));
-        setRightTab('activity');
       } else if (e.type === 'tool_end' && e.tool && e.result) {
-        patchSession(sid, (s) => {
-          const act = s.activity.map((a) => {
-            if (a.kind === 'tool' && a.call.id === e.tool!.id && a.status === 'running') {
-              return {
-                kind: 'tool' as const,
-                call: e.tool!,
-                result: e.result,
-                status: e.result!.ok ? ('done' as const) : ('done' as const),
-              };
-            }
-            return a;
-          });
-          return { ...s, activity: act };
-        });
+        patchSession(sid, (s) => ({
+          ...s,
+          activity: s.activity.map((a) =>
+            a.kind === 'tool' && a.call.id === e.tool!.id && a.status === 'running'
+              ? { kind: 'tool' as const, call: e.tool!, result: e.result, status: 'done' as const }
+              : a
+          ),
+        }));
         setFileRefresh((n) => n + 1);
       } else if (e.type === 'error') {
         patchSession(sid, (s) => ({
@@ -205,7 +239,7 @@ export default function App() {
           autoApprove: settings.autoApprove,
           maxToolRounds: settings.maxToolRounds,
         },
-        userMessage: q,
+        userMessage: q + skillHint,
         history,
         cwd: workspace || '.',
         setCwd: setWorkspace,
@@ -221,408 +255,346 @@ export default function App() {
     setFileRefresh((n) => n + 1);
   };
 
+  // ── Account gate ──────────────────────────────────────────────────────────
+  if (!account.setupDone) {
+    return (
+      <div className="h-full flex flex-col bg-ink text-fog">
+        <TitleBar />
+        <div className="flex-1 flex items-center justify-center p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="w-full max-w-md space-y-6"
+          >
+            <div className="text-center space-y-2">
+              <div className="inline-flex w-14 h-14 rounded-2xl bg-forge items-center justify-center text-ink text-2xl font-black shadow-forge mx-auto">
+                X
+              </div>
+              <h1 className="text-3xl font-bold tracking-tight">Welcome to Xoder</h1>
+              <p className="text-dim text-sm">Autonomous AI software engineer. Set up once, then build.</p>
+            </div>
+
+            <div className="space-y-4 bg-panel border border-edge rounded-2xl p-5">
+              <label className="block space-y-1.5">
+                <span className="text-sm text-dim">Your name</span>
+                <input
+                  autoFocus
+                  value={setupName}
+                  onChange={(e) => setSetupName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && finishSetup()}
+                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
+                  placeholder="e.g. Viper"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm text-dim">API key (optional now)</span>
+                <input
+                  type="password"
+                  value={setupKey}
+                  onChange={(e) => setSetupKey(e.target.value)}
+                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
+                  placeholder="sk-… or OpenRouter key"
+                />
+              </label>
+              <button
+                onClick={finishSetup}
+                disabled={!setupName.trim()}
+                className="w-full py-3 rounded-xl bg-forge text-ink font-semibold hover:brightness-110 disabled:opacity-40 transition"
+              >
+                Continue
+              </button>
+            </div>
+            <p className="text-center text-xs text-dim">You can change models and keys anytime in Settings.</p>
+          </motion.div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Main app ──────────────────────────────────────────────────────────────
   return (
     <div className="h-full flex flex-col bg-ink text-fog overflow-hidden">
       <TitleBar />
 
       <div className="flex-1 flex min-h-0">
-        {/* ════ LEFT: Sessions ════ */}
-        <aside className="w-[220px] shrink-0 border-r border-edge/50 flex flex-col bg-[#0a0a0f]">
-          <div className="p-3 border-b border-edge/40">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-6 h-6 rounded bg-forge flex items-center justify-center text-ink text-xs font-black">X</div>
-              <span className="font-bold tracking-tight">Xoder</span>
-            </div>
-            <button
-              onClick={newSession}
-              className="w-full py-2 rounded-md bg-forge text-ink text-sm font-semibold hover:brightness-110 active:scale-[0.98] transition"
-            >
-              + New session
-            </button>
+        {/* Icon rail */}
+        <nav className="w-14 shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
+          <div className="w-8 h-8 rounded-lg bg-forge flex items-center justify-center text-ink text-xs font-black mb-3">
+            X
           </div>
 
-          <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
-            {sessions.map((s) => (
-              <div
-                key={s.id}
-                className={`group flex items-center rounded-md text-sm ${
-                  s.id === activeId ? 'bg-edge text-fog' : 'text-dim hover:bg-edge/40 hover:text-fog'
-                }`}
-              >
-                <button
-                  onClick={() => { setActiveId(s.id); setOpenFile(null); }}
-                  className="flex-1 text-left truncate px-2.5 py-2"
-                >
-                  {s.title}
-                </button>
-                <button
-                  onClick={() => removeSession(s.id)}
-                  className="px-2 opacity-0 group-hover:opacity-100 text-dim hover:text-red-400"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-            {!sessions.length && (
-              <p className="text-[11px] text-dim px-2 py-6 text-center leading-relaxed">
-                Sessions appear here. Describe an app — Xoder builds it on disk.
-              </p>
-            )}
-          </nav>
-
-          <div className="p-2 border-t border-edge/40 space-y-1">
+          {NAV.map((n) => (
             <button
-              onClick={() => setShowSettings(true)}
-              className="w-full text-left text-xs text-dim hover:text-fog px-2 py-1.5 rounded hover:bg-edge/40"
+              key={n.id}
+              title={n.label}
+              onClick={() => setView(n.id)}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center text-base transition ${
+                view === n.id
+                  ? 'bg-forge/20 text-forge'
+                  : 'text-dim hover:text-fog hover:bg-edge/50'
+              }`}
             >
-              ⚙ Settings
+              {n.icon}
             </button>
-            <div className="px-2 py-1 text-[10px] text-dim/70 font-mono truncate" title={workspace}>
+          ))}
+
+          <div className="flex-1" />
+
+          <button
+            title="New folder"
+            onClick={newFolder}
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-forge hover:bg-edge/50 text-lg"
+          >
+            +
+          </button>
+          <button
+            title="New session"
+            onClick={newSession}
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 text-sm font-bold"
+          >
+            ⌂
+          </button>
+
+          <div
+            className="w-8 h-8 rounded-full bg-edge flex items-center justify-center text-xs font-bold text-fog mt-2"
+            title={account.name}
+          >
+            {account.name.slice(0, 1).toUpperCase()}
+          </div>
+        </nav>
+
+        {/* Secondary: sessions list when on chat */}
+        {view === 'chat' && (
+          <aside className="w-52 shrink-0 border-r border-edge/40 flex flex-col bg-[#0a0a10]">
+            <div className="p-3 border-b border-edge/30">
+              <button
+                onClick={newSession}
+                className="w-full py-2 rounded-lg bg-forge text-ink text-sm font-semibold hover:brightness-110"
+              >
+                New session
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
+              {sessions.map((s) => (
+                <div
+                  key={s.id}
+                  className={`group flex items-center rounded-lg text-sm ${
+                    s.id === activeId ? 'bg-edge' : 'hover:bg-edge/40'
+                  }`}
+                >
+                  <button
+                    onClick={() => setActiveId(s.id)}
+                    className="flex-1 text-left truncate px-2.5 py-2"
+                  >
+                    {s.title}
+                  </button>
+                  <button
+                    onClick={() => removeSession(s.id)}
+                    className="px-2 opacity-0 group-hover:opacity-100 text-dim hover:text-red-400"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="p-2 border-t border-edge/30 text-[10px] text-dim font-mono truncate" title={workspace}>
               {workspace || 'No workspace'}
             </div>
-          </div>
-        </aside>
+          </aside>
+        )}
 
-        {/* ════ CENTER: Agent feed ════ */}
-        <main className="flex-1 flex flex-col min-w-0 min-h-0">
-          {/* Top bar */}
-          <div className="h-10 shrink-0 border-b border-edge/40 flex items-center gap-3 px-4 bg-[#0c0c12]">
-            <span className="text-xs text-dim font-mono truncate flex-1">
-              {workspace ? workspace : 'Select workspace in Files →'}
-            </span>
-            {models.length > 0 && (
-              <select
-                value={currentModel}
-                onChange={(e) => setModel(e.target.value)}
-                className="bg-ink border border-edge rounded px-2 py-1 text-xs text-fog max-w-[220px]"
-              >
-                {models.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            )}
-            <span className={`text-[10px] px-2 py-0.5 rounded-full border ${
-              settings.autoApprove
-                ? 'border-emerald-500/40 text-emerald-400'
-                : 'border-amber-500/40 text-amber-400'
-            }`}>
-              {settings.autoApprove ? 'auto' : 'approve'}
-            </span>
-          </div>
+        {/* Main content */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          {view === 'settings' && (
+            <SettingsPage settings={settings} onChange={setSettings} />
+          )}
 
-          {/* Feed */}
-          <div className="flex-1 overflow-y-auto">
-            <div className="max-w-3xl mx-auto px-4 py-6 space-y-3">
-              {!session && (
-                <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="pt-16">
-                  <h1 className="text-3xl font-bold tracking-tight mb-2">
-                    What should we <span className="text-forge">build</span>?
-                  </h1>
-                  <p className="text-dim text-sm mb-8 max-w-md">
-                    Xoder is an autonomous agent. It creates files, runs CMD/PowerShell, and scaffolds real projects on your machine.
-                  </p>
-                  <div className="space-y-2">
-                    {STARTERS.map((t, i) => (
-                      <motion.button
-                        key={t}
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.05 * i }}
-                        onClick={() => send(t)}
-                        className="block w-full text-left text-sm border border-edge/70 rounded-lg px-3 py-2.5 hover:border-forge/60 hover:bg-forge/5 transition"
-                      >
-                        {t}
-                      </motion.button>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
+          {view === 'skills' && <Skills enabled={skills} onChange={setSkills} />}
 
-              {activity.map((item, i) => (
-                <ActivityRow key={i} item={item} />
-              ))}
+          {view === 'browser' && <Browser />}
 
-              {busy && (
-                <div className="flex items-center gap-2 text-dim text-xs py-2">
-                  {[0, 1, 2].map((i) => (
-                    <motion.span
-                      key={i}
-                      className="w-1.5 h-1.5 rounded-full bg-forge"
-                      animate={{ opacity: [0.3, 1, 0.3] }}
-                      transition={{ repeat: Infinity, duration: 0.7, delay: i * 0.12 }}
-                    />
-                  ))}
-                  <span>Agent running</span>
-                </div>
-              )}
-              <div ref={endRef} />
-            </div>
-          </div>
-
-          {/* Composer */}
-          <div className="shrink-0 border-t border-edge/40 p-3 bg-[#0c0c12]">
-            <form
-              onSubmit={(e) => { e.preventDefault(); send(input); }}
-              className="max-w-3xl mx-auto flex gap-2"
-            >
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                rows={2}
-                placeholder="Describe what to build — Xoder will create files and run commands…"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    send(input);
-                  }
-                }}
-                className="flex-1 bg-ink border border-edge rounded-lg px-3 py-2 text-sm resize-none focus:border-forge outline-none"
-              />
-              {busy ? (
-                <button
-                  type="button"
-                  onClick={() => abortRef.current?.abort()}
-                  className="px-4 rounded-lg border border-red-500/50 text-red-400 text-sm hover:bg-red-500/10"
-                >
-                  Stop
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!input.trim()}
-                  className="px-5 rounded-lg bg-forge text-ink font-semibold text-sm disabled:opacity-40 hover:brightness-110"
-                >
-                  Run
-                </button>
-              )}
-            </form>
-          </div>
-        </main>
-
-        {/* ════ RIGHT: Files / Activity ════ */}
-        <aside className="w-[300px] shrink-0 border-l border-edge/50 flex flex-col bg-[#0a0a0f]">
-          <div className="flex border-b border-edge/40 text-xs">
-            {(['files', 'activity'] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setRightTab(t)}
-                className={`flex-1 py-2.5 capitalize ${
-                  rightTab === t ? 'text-forge border-b-2 border-forge' : 'text-dim hover:text-fog'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {rightTab === 'files' ? (
-              openFile ? (
-                <div className="h-full flex flex-col">
-                  <div className="flex items-center gap-2 px-2 py-1.5 border-b border-edge/40 text-[11px]">
-                    <span className="truncate flex-1 font-mono text-dim">{openFile.path.split(/[\\/]/).pop()}</span>
-                    <button
-                      className="text-forge hover:underline"
-                      onClick={async () => {
-                        if (!window.xoder) return;
-                        await window.xoder.writeFile(openFile.path, openFile.content);
-                        setFileRefresh((n) => n + 1);
-                      }}
-                    >
-                      Save
-                    </button>
-                    <button className="text-dim hover:text-fog" onClick={() => setOpenFile(null)}>✕</button>
-                  </div>
-                  <textarea
-                    className="flex-1 bg-[#08080c] p-2 font-mono text-xs resize-none outline-none"
-                    value={openFile.content}
-                    onChange={(e) => setOpenFile({ ...openFile, content: e.target.value })}
-                  />
-                </div>
-              ) : (
+          {view === 'files' && (
+            <div className="h-full flex">
+              <div className="w-72 border-r border-edge/40">
                 <FileExplorer
                   key={fileRefresh}
                   rootPath={workspace}
                   onPathChange={setWorkspace}
                   onOpenFile={(path, content) => setOpenFile({ path, content })}
                 />
-              )
-            ) : (
-              <div className="h-full overflow-y-auto p-2 space-y-1.5 text-xs font-mono">
-                {activity
-                  .filter((a) => a.kind === 'tool')
-                  .map((a, i) => {
-                    if (a.kind !== 'tool') return null;
-                    return (
-                      <div
-                        key={i}
-                        className={`rounded border px-2 py-1.5 ${
-                          a.status === 'running'
-                            ? 'border-forge/40 bg-forge/5'
-                            : a.result?.ok
-                            ? 'border-emerald-500/30 bg-emerald-500/5'
-                            : 'border-red-500/30 bg-red-500/5'
-                        }`}
+              </div>
+              <div className="flex-1 flex flex-col min-w-0">
+                {openFile ? (
+                  <>
+                    <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40 text-xs">
+                      <span className="font-mono text-dim truncate flex-1">{openFile.path}</span>
+                      <button
+                        className="text-forge font-semibold"
+                        onClick={async () => {
+                          await window.xoder?.writeFile(openFile.path, openFile.content);
+                          setFileRefresh((n) => n + 1);
+                        }}
                       >
-                        <div className="text-forge">{a.call.name}</div>
-                        <div className="text-dim truncate">
-                          {JSON.stringify(a.call.args).slice(0, 80)}
-                        </div>
-                        {a.result && (
-                          <div className="text-dim/80 mt-1 max-h-16 overflow-hidden whitespace-pre-wrap">
-                            {a.result.output.slice(0, 200)}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                {!activity.some((a) => a.kind === 'tool') && (
-                  <p className="text-dim text-center py-8">Tool calls appear here as the agent works.</p>
+                        Save
+                      </button>
+                      <button className="text-dim" onClick={() => setOpenFile(null)}>Close</button>
+                    </div>
+                    <textarea
+                      className="flex-1 bg-[#08080c] p-4 font-mono text-sm resize-none outline-none"
+                      value={openFile.content}
+                      onChange={(e) => setOpenFile({ ...openFile, content: e.target.value })}
+                    />
+                  </>
+                ) : (
+                  <div className="flex-1 flex items-center justify-center text-dim text-sm">
+                    Open a file from the tree
+                  </div>
                 )}
               </div>
-            )}
-          </div>
-        </aside>
-      </div>
+            </div>
+          )}
 
-      {/* Settings modal */}
-      <AnimatePresence>
-        {showSettings && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-            onClick={() => setShowSettings(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg bg-panel border border-edge rounded-xl p-5 shadow-2xl space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <h2 className="font-bold text-lg">Settings</h2>
-                <button onClick={() => setShowSettings(false)} className="text-dim hover:text-fog">✕</button>
+          {view === 'chat' && (
+            <>
+              <div className="h-10 shrink-0 border-b border-edge/40 flex items-center gap-3 px-4 bg-[#0c0c12]">
+                <span className="text-sm text-dim">Hi, {account.name}</span>
+                <div className="flex-1" />
+                {models.length > 0 && (
+                  <select
+                    value={currentModel}
+                    onChange={(e) => setModel(e.target.value)}
+                    className="bg-ink border border-edge rounded-md px-2 py-1 text-xs max-w-[200px]"
+                  >
+                    {models.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                )}
               </div>
 
-              <label className="block text-sm space-y-1">
-                <span className="text-dim">API key</span>
-                <input
-                  type="password"
-                  value={settings.key}
-                  onChange={(e) => setSettings({ ...settings, key: e.target.value })}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2 text-sm"
-                />
-              </label>
+              <div className="flex-1 overflow-y-auto">
+                <div className="max-w-2xl mx-auto px-4 py-6 space-y-3">
+                  {!session && (
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="pt-12">
+                      <h1 className="text-3xl font-bold mb-2">
+                        What should we <span className="text-forge">build</span>?
+                      </h1>
+                      <p className="text-dim text-sm mb-6">Describe a project. Xoder writes files and runs commands.</p>
+                      <div className="space-y-2">
+                        {STARTERS.map((t) => (
+                          <button
+                            key={t}
+                            onClick={() => send(t)}
+                            className="block w-full text-left text-sm border border-edge rounded-xl px-3 py-2.5 hover:border-forge/50 hover:bg-forge/5 transition"
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
 
-              <label className="block text-sm space-y-1">
-                <span className="text-dim">API base URL</span>
-                <input
-                  value={settings.base}
-                  onChange={(e) => setSettings({ ...settings, base: e.target.value })}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2 text-sm font-mono"
-                />
-              </label>
+                  {activity.map((item, i) => (
+                    <Row key={i} item={item} />
+                  ))}
 
-              <label className="block text-sm space-y-1">
-                <span className="text-dim">Models (one per line, first = default)</span>
-                <textarea
-                  rows={4}
-                  value={settings.models}
-                  onChange={(e) => setSettings({ ...settings, models: e.target.value })}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2 text-sm font-mono"
-                />
-              </label>
+                  {busy && (
+                    <div className="flex items-center gap-2 text-dim text-xs">
+                      {[0, 1, 2].map((i) => (
+                        <motion.span
+                          key={i}
+                          className="w-1.5 h-1.5 rounded-full bg-forge"
+                          animate={{ opacity: [0.3, 1, 0.3] }}
+                          transition={{ repeat: Infinity, duration: 0.7, delay: i * 0.12 }}
+                        />
+                      ))}
+                      Working…
+                    </div>
+                  )}
+                  <div ref={endRef} />
+                </div>
+              </div>
 
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-dim">Auto-approve tool calls</span>
-                <button
-                  onClick={() => setSettings({ ...settings, autoApprove: !settings.autoApprove })}
-                  className={`w-10 h-5 rounded-full transition ${
-                    settings.autoApprove ? 'bg-forge' : 'bg-edge'
-                  }`}
+              <div className="shrink-0 border-t border-edge/40 p-3 bg-[#0c0c12]">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    send(input);
+                  }}
+                  className="max-w-2xl mx-auto flex gap-2"
                 >
-                  <span
-                    className={`block w-4 h-4 m-0.5 rounded-full bg-white transition ${
-                      settings.autoApprove ? 'translate-x-5' : ''
-                    }`}
+                  <textarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    rows={2}
+                    placeholder="Describe what to build…"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        send(input);
+                      }
+                    }}
+                    className="flex-1 bg-ink border border-edge rounded-xl px-3 py-2 text-sm resize-none outline-none focus:border-forge"
                   />
-                </button>
+                  {busy ? (
+                    <button
+                      type="button"
+                      onClick={() => abortRef.current?.abort()}
+                      className="px-4 rounded-xl border border-red-500/40 text-red-400 text-sm"
+                    >
+                      Stop
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!input.trim()}
+                      className="px-5 rounded-xl bg-forge text-ink font-semibold text-sm disabled:opacity-40"
+                    >
+                      Run
+                    </button>
+                  )}
+                </form>
               </div>
-
-              <label className="block text-sm space-y-1">
-                <span className="text-dim">Max tool rounds per run</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={40}
-                  value={settings.maxToolRounds}
-                  onChange={(e) => setSettings({ ...settings, maxToolRounds: Number(e.target.value) || 15 })}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2 text-sm"
-                />
-              </label>
-
-              <div className="text-xs text-dim border-t border-edge/40 pt-3">
-                Desktop app required for file + shell tools. Keys stay on this device.
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-function ActivityRow({ item }: { item: ActivityItem }) {
-  if (item.kind === 'status' && item.text.startsWith('You: ')) {
+function Row({ item }: { item: ActivityItem }) {
+  if (item.kind === 'user') {
     return (
-      <div className="ml-auto max-w-[85%] bg-edge/80 rounded-xl px-3.5 py-2 text-sm">
-        {item.text.slice(5)}
-      </div>
+      <div className="ml-auto max-w-[85%] bg-edge rounded-2xl px-3.5 py-2 text-sm">{item.text}</div>
     );
-  }
-  if (item.kind === 'status') {
-    return <div className="text-[11px] text-dim font-mono">{item.text}</div>;
   }
   if (item.kind === 'error') {
     return (
-      <div className="text-sm border border-red-500/40 bg-red-500/10 text-red-300 rounded-lg px-3 py-2">
+      <div className="text-sm border border-red-500/40 bg-red-500/10 text-red-300 rounded-xl px-3 py-2">
         {item.text}
       </div>
     );
   }
   if (item.kind === 'tool') {
-    const argsPreview = JSON.stringify(item.call.args);
+    const label = toolLabel(item.call, item.result);
     return (
       <div
-        className={`text-xs font-mono rounded-lg border px-3 py-2 ${
+        className={`inline-flex items-center gap-2 text-xs font-mono rounded-lg border px-2.5 py-1.5 ${
           item.status === 'running'
-            ? 'border-forge/40 bg-forge/5'
+            ? 'border-forge/40 text-forge'
             : item.result?.ok
-            ? 'border-emerald-500/25 bg-emerald-500/5'
-            : 'border-red-500/25 bg-red-500/5'
+            ? 'border-emerald-500/30 text-emerald-400/90'
+            : 'border-red-500/30 text-red-400'
         }`}
       >
-        <div className="flex items-center gap-2">
-          <span className="text-forge font-semibold">{item.call.name}</span>
-          <span className="text-dim">
-            {item.status === 'running' ? 'running…' : item.result?.ok ? 'ok' : 'failed'}
-          </span>
-        </div>
-        <div className="text-dim truncate mt-0.5">{argsPreview.slice(0, 120)}</div>
-        {item.result && (
-          <pre className="mt-1 text-dim/80 whitespace-pre-wrap max-h-24 overflow-y-auto">
-            {item.result.output.slice(0, 500)}
-          </pre>
-        )}
+        <span>{item.status === 'running' ? '…' : item.result?.ok ? '✓' : '!'}</span>
+        <span>{label}</span>
       </div>
     );
   }
-  // text
   return (
-    <div className="prose-x text-sm leading-relaxed">
+    <div className="prose-x text-sm">
       <ReactMarkdown>{item.text}</ReactMarkdown>
     </div>
   );
