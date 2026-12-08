@@ -25,7 +25,13 @@ export default function Browser() {
 
   return (
     <div className="h-full flex flex-col bg-ink">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/50">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          go();
+        }}
+        className="flex items-center gap-2 px-3 py-2 border-b border-edge/50 bg-[#0c0c12]"
+      >
         <button
           onClick={() => go(current)}
           className="text-dim hover:text-fog text-sm px-1"
@@ -37,17 +43,17 @@ export default function Browser() {
           ref={inputRef}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && go()}
-          className="flex-1 bg-panel border border-edge rounded-md px-3 py-1.5 text-sm font-mono outline-none focus:border-forge"
+          aria-label="Website address"
+          className="flex-1 bg-panel border border-edge rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-forge focus:ring-1 focus:ring-forge/30 transition"
           placeholder="https://…"
         />
         <button
-          onClick={() => go()}
-          className="px-3 py-1.5 bg-forge text-ink text-sm font-semibold rounded-md hover:brightness-110"
+          type="submit"
+          className="px-4 py-2 bg-forge text-ink text-sm font-semibold rounded-lg hover:brightness-110 shadow-sm shadow-forge/10"
         >
           Go
         </button>
-      </div>
+      </form>
       {/* Electron webview */}
       <webview
         src={current}
