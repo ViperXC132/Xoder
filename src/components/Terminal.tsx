@@ -154,7 +154,7 @@ export default function Terminal({ cwd, onCwdChange }: Props) {
 
       {/* Input */}
       <div className="flex items-center gap-2 px-3 py-2 border-t border-edge/40">
-        <span className="text-forge shrink-0">{shell}></span>
+        <span className="text-forge shrink-0">{shell}{'>'}</span>
         <input
           ref={inputRef}
           value={input}
