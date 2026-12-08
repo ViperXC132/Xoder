@@ -392,6 +392,22 @@ export default function App() {
 
           <div className="flex-1" />
 
+          {busy && (
+            <button
+              title="Stop current run"
+              onClick={() => {
+                setStopping(true);
+                abortRef.current?.abort();
+              }}
+              disabled={stopping}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <rect x="3" y="3" width="10" height="10" rx="2" />
+              </svg>
+            </button>
+          )}
+
           <button
             title="Create folder (choose a workspace if needed)"
             onClick={newFolder}
@@ -435,9 +451,12 @@ export default function App() {
                 >
                   <button
                     onClick={() => setActiveId(s.id)}
-                    className="flex-1 text-left truncate px-2.5 py-2"
+                    className="flex-1 min-w-0 flex items-center gap-2 text-left truncate px-2.5 py-2"
                   >
-                    {s.title}
+                    <span className="truncate">{s.title}</span>
+                    {busy && busySessionId === s.id && (
+                      <IconSpinner className="shrink-0 animate-spin text-forge" />
+                    )}
                   </button>
                   <button
                     onClick={() => removeSession(s.id)}
