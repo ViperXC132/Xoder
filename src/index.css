@@ -2,13 +2,68 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body, #root { height: 100%; }
-body { @apply bg-ink text-fog font-sans antialiased; }
-:focus-visible { outline: 2px solid theme('colors.forge'); outline-offset: 2px; }
+html, body, #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  @apply bg-ink text-fog font-sans antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid theme('colors.forge');
+  outline-offset: 2px;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: theme('colors.edge');
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: theme('colors.dim');
+}
+
+/* Markdown prose */
 .prose-x p { @apply my-2 leading-relaxed; }
 .prose-x h1, .prose-x h2, .prose-x h3 { @apply font-extrabold mt-4 mb-1; }
 .prose-x ul { @apply list-disc pl-5 my-2; }
 .prose-x ol { @apply list-decimal pl-5 my-2; }
-.prose-x pre { @apply bg-ink border border-edge rounded-md p-3 my-3 overflow-x-auto text-sm font-mono; }
-.prose-x code:not(pre code) { @apply bg-ink px-1 rounded font-mono text-[0.9em] text-forge; }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.prose-x pre {
+  @apply bg-[#0a0a12] border border-edge/80 rounded-lg p-3 my-3 overflow-x-auto text-sm font-mono shadow-inner;
+}
+.prose-x code:not(pre code) {
+  @apply bg-ink px-1.5 py-0.5 rounded font-mono text-[0.9em] text-forge;
+}
+.prose-x a {
+  @apply text-forge underline underline-offset-2 hover:brightness-110;
+}
+
+/* Glow utilities */
+.glow-forge {
+  box-shadow: 0 0 20px -4px theme('colors.forge / 40%');
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Titlebar drag region helper */
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
