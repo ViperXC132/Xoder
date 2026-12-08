@@ -25,7 +25,8 @@ contextBridge.exposeInMainWorld('xoder', {
   selectFile: () => ipcRenderer.invoke('fs:selectFile'),
 
   // Shell
-  exec: (command, cwd, shellType) => ipcRenderer.invoke('shell:exec', command, cwd, shellType),
+  exec: (command, cwd, shellType, requestId) => ipcRenderer.invoke('shell:exec', command, cwd, shellType, requestId),
+  killExec: (requestId) => ipcRenderer.invoke('shell:kill', requestId),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
 
   // App helpers
