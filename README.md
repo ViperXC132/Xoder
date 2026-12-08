@@ -1,10 +1,47 @@
-# Xoder
-AI app and game builder. Runs entirely in the browser: you bring a free-tier API key from any OpenAI-compatible provider (OpenRouter by default), and your key and chats stay in your browser's localStorage.
+# Xoder ⚡
 
-Local: `npm install && npm run dev`
-Deploy: push to `main`, then in the repo go to Settings > Pages > Source > GitHub Actions. `.github/workflows/build.yml` does the rest.
-In the app, open Settings and add your key plus one model ID per line (first is the default, the rest are fallbacks).
+**AI app & game builder that feels alive.**
 
-## Desktop app
-Run locally: `npm run desktop`. Build an installer for your OS: `npm run dist` (output in `release/`).
-Release for all platforms: bump `version` in package.json, then `git tag v1.0.1 && git push --tags`. The "Release desktop app" workflow builds Windows (.exe), Mac (.dmg) and Linux (.AppImage) installers and attaches them to a draft GitHub Release; open it under Releases and click Publish.
+Bring any OpenAI-compatible API key (OpenRouter by default). Your key and chats stay in localStorage / the desktop app.
+
+## Features (v2)
+
+- **Custom frameless titlebar** with smooth window controls
+- **Alive UI** — Framer Motion everywhere (list items, panels, typing indicators, micro-interactions)
+- **File Explorer** — create, delete, rename files & folders, open & edit files
+- **Integrated Terminal** — full **CMD** and **PowerShell** access with history
+- Projects sidebar + Files tab
+- Streaming chat with model fallbacks
+- Works in browser (chat only) and as a full desktop app (Files + Terminal unlocked)
+
+## Quick start
+
+```bash
+npm install
+npm run dev          # browser
+npm run desktop      # Electron desktop app (recommended)
+npm run dist         # build installers → release/
+```
+
+In the app open **Settings**, paste your API key and one model ID per line (first = default).
+
+## Desktop capabilities
+
+| Feature            | Browser | Desktop |
+|--------------------|---------|---------|
+| Chat / code gen    | ✅      | ✅      |
+| Custom titlebar    | –       | ✅      |
+| File Explorer      | –       | ✅      |
+| Create/Delete files| –       | ✅      |
+| Terminal (cmd/pwsh)| –       | ✅      |
+
+## Tech
+
+- React 18 + Vite + TypeScript + Tailwind
+- Framer Motion
+- Electron (frameless + secure preload IPC)
+- OpenAI-compatible streaming
+
+---
+
+Made to feel **alive**. Go build something legendary. 🚀
