@@ -1,15 +1,17 @@
-# App icons
+# Icons (clean bold X)
 
-- `icon.svg` — source logo
-- For Windows builds, add `icon.ico` (256x256+)
-- For Mac/Linux, add `icon.png` (512x512 or 1024x1024)
+Source: `icon.svg`
 
-Convert quickly:
+For Windows taskbar + installer:
 
 ```bash
-# with ImageMagick
-magick convert -background none icon.svg -resize 512x512 icon.png
-magick convert icon.png -define icon:auto-resize=256,128,64,48,32,16 icon.ico
+# ImageMagick
+magick -background none icon.svg -resize 256x256 icon.png
+magick icon.png -define icon:auto-resize=256,128,64,48,32,16 icon.ico
 ```
 
-Or use https://convertio.co/svg-ico/
+Put `icon.ico` here for Windows, `icon.png` (512px) for Mac/Linux.
+
+electron-builder reads:
+- build/icon.ico (Windows)
+- build/icon.png (Mac/Linux)
