@@ -165,7 +165,8 @@ function shortName(p: string): string {
 export async function executeTool(
   call: ToolCall,
   cwd: string,
-  setCwd: (p: string) => void
+  setCwd: (p: string) => void,
+  signal?: AbortSignal
 ): Promise<ToolResult> {
   const api = window.xoder;
   if (!api?.isElectron) {
@@ -234,7 +235,17 @@ export async function executeTool(
       case 'run_command': {
         const shell = (call.args.shell === 'pwsh' ? 'pwsh' : 'cmd') as 'cmd' | 'pwsh';
         const cmdCwd = call.args.cwd ? resolvePath(call.args.cwd, cwd) : cwd;
-        const res = await api.exec(call.args.command || '', cmdCwd, shell);
+        if (signal?.aborted) {
+          return { id: call.id, name: call.name, ok: false, output: 'Command stopped.' };
+        }
+        const stopCommand = () => { void api.killExec(call.id); };
+        signal?.addEventListener('abort', stopCommand, { once: true });
+        let res;
+        try {
+          res = await api.exec(call.args.command || '', cmdCwd, shell, call.id);
+        } finally {
+          signal?.removeEventListener('abort', stopCommand);
+        }
         const parts = [];
         if (res.stdout) parts.push(res.stdout);
         if (res.stderr) parts.push(res.stderr);
