@@ -2,9 +2,8 @@ const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs').promises;
 const fsSync = require('fs');
-const { exec } = require('child_process');
-const { promisify } = require('util');
-const execAsync = promisify(exec);
+const { spawn } = require('child_process');
+const runningCommands = new Map();
 
 let mainWindow = null;
 
@@ -181,28 +180,48 @@ ipcMain.handle('fs:selectFile', async () => {
   return { ok: true, path: result.filePaths[0] };
 });
 
-ipcMain.handle('shell:exec', async (_e, command, cwd, shellType = 'cmd') => {
-  try {
+ipcMain.handle('shell:exec', (_e, command, cwd, shellType = 'cmd', requestId) => {
+  return new Promise((resolve) => {
     const isWin = process.platform === 'win32';
-    const options = {
+    const shellPath = isWin
+      ? (shellType === 'pwsh' || shellType === 'powershell' ? 'powershell.exe' : 'cmd.exe')
+      : '/bin/bash';
+    const child = spawn(command, [], {
       cwd: cwd || process.cwd(),
-      maxBuffer: 10 * 1024 * 1024,
+      shell: shellPath,
       windowsHide: true,
-    };
-    if (isWin) {
-      options.shell = shellType === 'pwsh' || shellType === 'powershell' ? 'powershell.exe' : 'cmd.exe';
-    } else {
-      options.shell = '/bin/bash';
+      detached: !isWin,
+    });
+    if (requestId) runningCommands.set(requestId, child);
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (chunk) => { stdout += chunk.toString(); });
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
+    child.on('error', (err) => {
+      if (requestId) runningCommands.delete(requestId);
+      resolve({ ok: false, stdout, stderr: stderr || err.message, code: 1 });
+    });
+    child.on('close', (code) => {
+      if (requestId) runningCommands.delete(requestId);
+      resolve({ ok: code === 0, stdout, stderr, code: code ?? 1 });
+    });
+  });
+});
+
+ipcMain.handle('shell:kill', (_e, requestId) => {
+  const child = runningCommands.get(requestId);
+  if (!child) return { ok: false };
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    } else if (child.pid) {
+      process.kill(-child.pid, 'SIGTERM');
     }
-    const { stdout, stderr } = await execAsync(command, options);
-    return { ok: true, stdout: stdout?.toString() || '', stderr: stderr?.toString() || '', code: 0 };
-  } catch (err) {
-    return {
-      ok: false,
-      stdout: err.stdout?.toString() || '',
-      stderr: err.stderr?.toString() || err.message,
-      code: err.code ?? 1,
-    };
+    child.kill();
+    return { ok: true };
+  } catch {
+    try { child.kill('SIGKILL'); } catch {}
+    return { ok: false };
   }
 });
 
