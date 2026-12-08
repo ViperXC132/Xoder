@@ -97,6 +97,8 @@ export default function App() {
   const [model, setModel] = useState('');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busySessionId, setBusySessionId] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [view, setView] = useState<View>('chat');
   const [workspace, setWorkspace] = useState('');
   const [openFile, setOpenFile] = useState<{ path: string; content: string } | null>(null);
@@ -199,6 +201,7 @@ export default function App() {
 
     setInput('');
     setBusy(true);
+    setStopping(false);
     setView('chat');
 
     let id = activeId;
@@ -221,6 +224,7 @@ export default function App() {
     }
 
     const sid = id!;
+    setBusySessionId(sid);
     const ac = new AbortController();
     abortRef.current = ac;
 
@@ -279,11 +283,16 @@ export default function App() {
       });
       patchSession(sid, (s) => ({ ...s, messages: finalMessages }));
     } catch (err) {
-      onEvent({ type: 'error', error: (err as Error).message });
+      if (!ac.signal.aborted) {
+        onEvent({ type: 'error', error: (err as Error).message });
+      }
+    } finally {
+      if (abortRef.current === ac) abortRef.current = null;
+      setBusy(false);
+      setBusySessionId(null);
+      setStopping(false);
+      setFileRefresh((n) => n + 1);
     }
-
-    setBusy(false);
-    setFileRefresh((n) => n + 1);
   };
 
   if (!account.setupDone) {
@@ -373,9 +382,9 @@ export default function App() {
           <div className="flex-1" />
 
           <button
-            title="New folder"
+            title="Create folder (choose a workspace if needed)"
             onClick={newFolder}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-forge hover:bg-edge/50"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-forge hover:bg-edge/50 transition"
           >
             <IconPlus />
           </button>
@@ -427,9 +436,6 @@ export default function App() {
                   </button>
                 </div>
               ))}
-            </div>
-            <div className="p-2 border-t border-edge/30 text-[10px] text-dim font-mono truncate" title={workspace}>
-              {workspace || 'No workspace'}
             </div>
           </aside>
         )}
@@ -486,6 +492,14 @@ export default function App() {
             <>
               <div className="h-10 shrink-0 border-b border-edge/40 flex items-center gap-3 px-4 bg-[#0c0c12]">
                 <span className="text-sm text-dim">Hi, {account.name}</span>
+                {busy && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
+                    <IconSpinner className="animate-spin" />
+                    {busySessionId && sessions.find((s) => s.id === busySessionId)
+                      ? `Working · ${sessions.find((s) => s.id === busySessionId)?.title}`
+                      : 'Working'}
+                  </span>
+                )}
                 <div className="flex-1" />
                 {models.length > 0 && (
                   <select
@@ -526,7 +540,7 @@ export default function App() {
                     <Row key={i} item={item} />
                   ))}
 
-                  {busy && (
+                  {busy && activeId === busySessionId && (
                     <div className="flex items-center gap-2 text-dim text-xs">
                       <IconSpinner className="animate-spin text-forge" />
                       Working…
@@ -560,10 +574,14 @@ export default function App() {
                   {busy ? (
                     <button
                       type="button"
-                      onClick={() => abortRef.current?.abort()}
-                      className="px-4 rounded-xl border border-red-500/40 text-red-400 text-sm"
+                      onClick={() => {
+                        setStopping(true);
+                        abortRef.current?.abort();
+                      }}
+                      disabled={stopping}
+                      className="px-4 rounded-xl border border-red-500/40 text-red-400 text-sm disabled:opacity-50"
                     >
-                      Stop
+                      {stopping ? 'Stopping…' : 'Stop'}
                     </button>
                   ) : (
                     <button
