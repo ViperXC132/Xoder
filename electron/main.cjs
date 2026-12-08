@@ -1,53 +1,60 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs').promises;
+const fsSync = require('fs');
 const { exec } = require('child_process');
 const { promisify } = require('util');
 const execAsync = promisify(exec);
 
 let mainWindow = null;
 
+function iconPath() {
+  const candidates = [
+    path.join(__dirname, '../build/icon.ico'),
+    path.join(__dirname, '../build/icon.png'),
+    path.join(__dirname, '../build/icon.svg'),
+  ];
+  for (const p of candidates) {
+    if (fsSync.existsSync(p)) return p;
+  }
+  return undefined;
+}
+
 function createWindow() {
-  mainWindow = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 900,
-    minHeight: 600,
+  const winOpts = {
+    width: 1440,
+    height: 920,
+    minWidth: 1000,
+    minHeight: 640,
     backgroundColor: '#0d0d14',
-    frame: false,                 // custom titlebar
+    frame: false,
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,
-    show: false,                  // show after ready-to-show for clean start
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,             // needed for some FS ops in preload path
+      sandbox: false,
     },
-  });
+  };
+  const icon = iconPath();
+  if (icon) winOpts.icon = icon;
 
-  // Smooth show
+  mainWindow = new BrowserWindow(winOpts);
+
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
     mainWindow.focus();
   });
 
-  // Open external links in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
   });
 
-  // Load the built app
-  const isDev = !app.isPackaged;
-  if (isDev) {
-    // During development you can also point to Vite if needed
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
-  }
+  mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
 
-  // Window state events for titlebar buttons
   mainWindow.on('maximize', () => {
     mainWindow.webContents.send('window-state', { maximized: true });
   });
@@ -56,7 +63,6 @@ function createWindow() {
   });
 }
 
-// ─── Window controls ───────────────────────────────────────────────────────
 ipcMain.handle('window:minimize', () => mainWindow?.minimize());
 ipcMain.handle('window:maximize', () => {
   if (mainWindow?.isMaximized()) mainWindow.unmaximize();
@@ -65,7 +71,6 @@ ipcMain.handle('window:maximize', () => {
 ipcMain.handle('window:close', () => mainWindow?.close());
 ipcMain.handle('window:isMaximized', () => mainWindow?.isMaximized() ?? false);
 
-// ─── File system ───────────────────────────────────────────────────────────
 ipcMain.handle('fs:listDir', async (_e, dirPath) => {
   try {
     const entries = await fs.readdir(dirPath, { withFileTypes: true });
@@ -89,7 +94,6 @@ ipcMain.handle('fs:listDir', async (_e, dirPath) => {
         };
       })
     );
-    // folders first, then alpha
     items.sort((a, b) => {
       if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
       return a.name.localeCompare(b.name);
@@ -120,7 +124,7 @@ ipcMain.handle('fs:writeFile', async (_e, filePath, content) => {
 
 ipcMain.handle('fs:createFile', async (_e, filePath) => {
   try {
-    await fs.writeFile(filePath, '', { flag: 'wx' }); // fail if exists
+    await fs.writeFile(filePath, '', { flag: 'wx' });
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -139,11 +143,8 @@ ipcMain.handle('fs:createFolder', async (_e, dirPath) => {
 ipcMain.handle('fs:delete', async (_e, targetPath) => {
   try {
     const st = await fs.stat(targetPath);
-    if (st.isDirectory()) {
-      await fs.rm(targetPath, { recursive: true, force: true });
-    } else {
-      await fs.unlink(targetPath);
-    }
+    if (st.isDirectory()) await fs.rm(targetPath, { recursive: true, force: true });
+    else await fs.unlink(targetPath);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -169,51 +170,32 @@ ipcMain.handle('fs:exists', async (_e, targetPath) => {
 });
 
 ipcMain.handle('fs:selectFolder', async () => {
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ['openDirectory'],
-  });
+  const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
   if (result.canceled || !result.filePaths.length) return { ok: false };
   return { ok: true, path: result.filePaths[0] };
 });
 
 ipcMain.handle('fs:selectFile', async () => {
-  const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ['openFile'],
-  });
+  const result = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] });
   if (result.canceled || !result.filePaths.length) return { ok: false };
   return { ok: true, path: result.filePaths[0] };
 });
 
-// ─── Shell / Terminal ──────────────────────────────────────────────────────
 ipcMain.handle('shell:exec', async (_e, command, cwd, shellType = 'cmd') => {
   try {
     const isWin = process.platform === 'win32';
-    let finalCmd = command;
-    let options = {
+    const options = {
       cwd: cwd || process.cwd(),
-      maxBuffer: 10 * 1024 * 1024, // 10 MB
+      maxBuffer: 10 * 1024 * 1024,
       windowsHide: true,
     };
-
     if (isWin) {
-      if (shellType === 'pwsh' || shellType === 'powershell') {
-        options.shell = 'powershell.exe';
-        // PowerShell prefers -Command
-        finalCmd = command;
-      } else {
-        options.shell = 'cmd.exe';
-      }
+      options.shell = shellType === 'pwsh' || shellType === 'powershell' ? 'powershell.exe' : 'cmd.exe';
     } else {
       options.shell = '/bin/bash';
     }
-
-    const { stdout, stderr } = await execAsync(finalCmd, options);
-    return {
-      ok: true,
-      stdout: stdout?.toString() || '',
-      stderr: stderr?.toString() || '',
-      code: 0,
-    };
+    const { stdout, stderr } = await execAsync(command, options);
+    return { ok: true, stdout: stdout?.toString() || '', stderr: stderr?.toString() || '', code: 0 };
   } catch (err) {
     return {
       ok: false,
@@ -237,13 +219,6 @@ ipcMain.handle('app:getPath', async (_e, name) => {
   }
 });
 
-// ─── App lifecycle ─────────────────────────────────────────────────────────
 app.whenReady().then(createWindow);
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
-
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
-});
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
