@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0d0d14"/>
-  <path d="M130 120 L256 280 L382 120 L448 120 L292 310 L448 392 L382 392 L256 340 L130 392 L64 392 L220 310 L64 120 Z" fill="#ff9f43"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0d0d14"/><path fill="#ff9f43" d="M130 120l126 160 126-160h66L292 310l156 82h-66l-126-52-126 52H64l156-82L64 120z"/></svg>
