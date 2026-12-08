@@ -67,3 +67,65 @@ body {
 .titlebar-no-drag {
   -webkit-app-region: no-drag;
 }
+
+
+/* Refined desktop polish */
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, textarea, select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input, textarea, select {
+  color-scheme: dark;
+}
+
+::selection {
+  color: #09090e;
+  background: theme('colors.forge');
+}
+
+.prose-x {
+  overflow-wrap: anywhere;
+}
+
+.prose-x h1 { @apply text-2xl; }
+.prose-x h2 { @apply text-xl; }
+.prose-x h3 { @apply text-base; }
+.prose-x blockquote {
+  @apply border-l-2 border-forge/60 pl-3 my-3 text-dim;
+}
+.prose-x table {
+  @apply w-full border-collapse my-3 text-sm;
+}
+.prose-x th, .prose-x td {
+  @apply border border-edge px-3 py-2 text-left;
+}
+.prose-x th {
+  @apply bg-panel font-semibold;
+}
+.prose-x hr {
+  @apply border-edge/70 my-4;
+}
+
+/* Keep scrollable panes visually quiet until needed. */
+::-webkit-scrollbar-thumb {
+  background: rgba(130, 130, 150, 0.28);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(160, 160, 180, 0.48);
+}
