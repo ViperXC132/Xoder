@@ -1,0 +1,37 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('xoder', {
+  // Window controls
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  maximize: () => ipcRenderer.invoke('window:maximize'),
+  close: () => ipcRenderer.invoke('window:close'),
+  isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+  onWindowState: (cb) => {
+    const handler = (_e, state) => cb(state);
+    ipcRenderer.on('window-state', handler);
+    return () => ipcRenderer.removeListener('window-state', handler);
+  },
+
+  // File system
+  listDir: (dirPath) => ipcRenderer.invoke('fs:listDir', dirPath),
+  readFile: (filePath) => ipcRenderer.invoke('fs:readFile', filePath),
+  writeFile: (filePath, content) => ipcRenderer.invoke('fs:writeFile', filePath, content),
+  createFile: (filePath) => ipcRenderer.invoke('fs:createFile', filePath),
+  createFolder: (dirPath) => ipcRenderer.invoke('fs:createFolder', dirPath),
+  deletePath: (targetPath) => ipcRenderer.invoke('fs:delete', targetPath),
+  rename: (oldPath, newPath) => ipcRenderer.invoke('fs:rename', oldPath, newPath),
+  exists: (targetPath) => ipcRenderer.invoke('fs:exists', targetPath),
+  selectFolder: () => ipcRenderer.invoke('fs:selectFolder'),
+  selectFile: () => ipcRenderer.invoke('fs:selectFile'),
+
+  // Shell
+  exec: (command, cwd, shellType) => ipcRenderer.invoke('shell:exec', command, cwd, shellType),
+  openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+
+  // App helpers
+  getPath: (name) => ipcRenderer.invoke('app:getPath', name),
+
+  // Platform info
+  platform: process.platform,
+  isElectron: true,
+});
