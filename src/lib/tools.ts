@@ -29,11 +29,11 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'list_dir',
-      description: 'List files and folders in a directory. Use relative paths from workspace root, or absolute paths.',
+      description: 'List files and folders in a directory.',
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'Directory path (default: current workspace)' },
+          path: { type: 'string', description: 'Directory path (default: workspace)' },
         },
       },
     },
@@ -46,7 +46,7 @@ export const TOOL_DEFINITIONS = [
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'File path relative to workspace or absolute' },
+          path: { type: 'string', description: 'File path' },
         },
         required: ['path'],
       },
@@ -56,12 +56,12 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'write_file',
-      description: 'Create a new file or overwrite an existing file with the given content. Creates parent folders if needed.',
+      description: 'Create or overwrite a file. Creates parent folders if needed.',
       parameters: {
         type: 'object',
         properties: {
           path: { type: 'string', description: 'File path' },
-          content: { type: 'string', description: 'Full file content to write' },
+          content: { type: 'string', description: 'Full file content' },
         },
         required: ['path', 'content'],
       },
@@ -71,7 +71,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'create_folder',
-      description: 'Create a directory (and parents if needed).',
+      description: 'Create a directory (and parents).',
       parameters: {
         type: 'object',
         properties: {
@@ -85,7 +85,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'delete_path',
-      description: 'Delete a file or folder (recursive for folders).',
+      description: 'Delete a file or folder.',
       parameters: {
         type: 'object',
         properties: {
@@ -114,12 +114,12 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'run_command',
-      description: 'Run a shell command (cmd.exe on Windows by default, or PowerShell if shell is pwsh). Use for npm, git, builds, scripts, etc. Working directory is the workspace unless cwd is set.',
+      description: 'Run a shell command (cmd or pwsh).',
       parameters: {
         type: 'object',
         properties: {
           command: { type: 'string', description: 'Command to execute' },
-          shell: { type: 'string', enum: ['cmd', 'pwsh'], description: 'Shell: cmd or pwsh (default cmd on Windows)' },
+          shell: { type: 'string', enum: ['cmd', 'pwsh'], description: 'Shell' },
           cwd: { type: 'string', description: 'Optional working directory' },
         },
         required: ['command'],
@@ -130,7 +130,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'get_cwd',
-      description: 'Get the current workspace / working directory path.',
+      description: 'Get current workspace path.',
       parameters: { type: 'object', properties: {} },
     },
   },
@@ -138,7 +138,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'set_cwd',
-      description: 'Change the workspace working directory.',
+      description: 'Change workspace directory.',
       parameters: {
         type: 'object',
         properties: {
@@ -152,10 +152,14 @@ export const TOOL_DEFINITIONS = [
 
 function resolvePath(p: string | undefined, cwd: string): string {
   if (!p || p === '.' || p === './') return cwd;
-  // Absolute (Windows or Unix)
   if (/^([a-zA-Z]:[\\/]|\/)/.test(p)) return p;
   const sep = cwd.includes('\\') ? '\\' : '/';
   return cwd.replace(/[\\/]$/, '') + sep + p.replace(/^[\\/]/, '');
+}
+
+function shortName(p: string): string {
+  const parts = p.replace(/\\/g, '/').split('/');
+  return parts[parts.length - 1] || p;
 }
 
 export async function executeTool(
@@ -165,74 +169,68 @@ export async function executeTool(
 ): Promise<ToolResult> {
   const api = window.xoder;
   if (!api?.isElectron) {
-    return {
-      id: call.id,
-      name: call.name,
-      ok: false,
-      output: 'Tools only work in the Xoder desktop app. Run: npm run desktop',
-    };
+    return { id: call.id, name: call.name, ok: false, output: 'Desktop app required' };
   }
 
   try {
     switch (call.name) {
-      case 'get_cwd': {
+      case 'get_cwd':
         return { id: call.id, name: call.name, ok: true, output: cwd };
-      }
+
       case 'set_cwd': {
         const p = resolvePath(call.args.path, cwd);
         const test = await api.listDir(p);
         if (!test.ok) return { id: call.id, name: call.name, ok: false, output: test.error || 'Invalid path' };
         setCwd(p);
-        return { id: call.id, name: call.name, ok: true, output: `Workspace set to: ${p}` };
+        return { id: call.id, name: call.name, ok: true, output: `Workspace → ${shortName(p)}` };
       }
+
       case 'list_dir': {
         const p = resolvePath(call.args.path, cwd);
         const res = await api.listDir(p);
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        const lines = (res.items || []).map((it: any) =>
-          `${it.isDirectory ? '[dir] ' : '[file]'} ${it.name}`
-        );
-        return {
-          id: call.id,
-          name: call.name,
-          ok: true,
-          output: lines.length ? lines.join('\n') : '(empty)',
-        };
+        const lines = (res.items || []).map((it: any) => `${it.isDirectory ? '📁' : '📄'} ${it.name}`);
+        return { id: call.id, name: call.name, ok: true, output: lines.length ? lines.join('\n') : '(empty)' };
       }
+
       case 'read_file': {
         const p = resolvePath(call.args.path, cwd);
         const res = await api.readFile(p);
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
         return { id: call.id, name: call.name, ok: true, output: res.content ?? '' };
       }
+
       case 'write_file': {
         const p = resolvePath(call.args.path, cwd);
-        // ensure parent dir
         const parent = p.replace(/[\\/][^\\/]+$/, '');
         if (parent && parent !== p) await api.createFolder(parent);
         const res = await api.writeFile(p, call.args.content ?? '');
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Wrote ${p} (${(call.args.content || '').length} chars)` };
+        return { id: call.id, name: call.name, ok: true, output: `Wrote ${shortName(p)}` };
       }
+
       case 'create_folder': {
         const p = resolvePath(call.args.path, cwd);
         const res = await api.createFolder(p);
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Created folder ${p}` };
+        return { id: call.id, name: call.name, ok: true, output: `Created ${shortName(p)}/` };
       }
+
       case 'delete_path': {
         const p = resolvePath(call.args.path, cwd);
         const res = await api.deletePath(p);
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Deleted ${p}` };
+        return { id: call.id, name: call.name, ok: true, output: `Deleted ${shortName(p)}` };
       }
+
       case 'rename_path': {
         const from = resolvePath(call.args.from, cwd);
         const to = resolvePath(call.args.to, cwd);
         const res = await api.rename(from, to);
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Renamed ${from} → ${to}` };
+        return { id: call.id, name: call.name, ok: true, output: `${shortName(from)} → ${shortName(to)}` };
       }
+
       case 'run_command': {
         const shell = (call.args.shell === 'pwsh' ? 'pwsh' : 'cmd') as 'cmd' | 'pwsh';
         const cmdCwd = call.args.cwd ? resolvePath(call.args.cwd, cwd) : cwd;
@@ -240,23 +238,18 @@ export async function executeTool(
         const parts = [];
         if (res.stdout) parts.push(res.stdout);
         if (res.stderr) parts.push(res.stderr);
-        const out = parts.join('\n').trim() || `(exit ${res.code})`;
-        return {
-          id: call.id,
-          name: call.name,
-          ok: res.ok,
-          output: out.slice(0, 50000),
-        };
+        const out = parts.join('\n').trim() || `exit ${res.code}`;
+        return { id: call.id, name: call.name, ok: res.ok, output: out.slice(0, 30000) };
       }
+
       default:
-        return { id: call.id, name: call.name, ok: false, output: `Unknown tool: ${call.name}` };
+        return { id: call.id, name: call.name, ok: false, output: `Unknown tool` };
     }
   } catch (e) {
     return { id: call.id, name: call.name, ok: false, output: (e as Error).message };
   }
 }
 
-/** Parse tool calls from OpenAI-style message */
 export function parseToolCallsFromMessage(msg: any): ToolCall[] {
   const calls: ToolCall[] = [];
   const tcs = msg?.tool_calls || msg?.function_call;
@@ -273,7 +266,6 @@ export function parseToolCallsFromMessage(msg: any): ToolCall[] {
       calls.push({ id: tc.id || crypto.randomUUID(), name, args });
     }
   } else if (tcs && typeof tcs === 'object') {
-    // legacy single function_call
     const name = tcs.name as ToolName;
     let args: Record<string, string> = {};
     try {
@@ -286,7 +278,6 @@ export function parseToolCallsFromMessage(msg: any): ToolCall[] {
   return calls;
 }
 
-/** Fallback: parse XML-style tool calls from content for models without native tools */
 export function parseXmlToolCalls(content: string): ToolCall[] {
   const calls: ToolCall[] = [];
   const re = /<tool_call>\s*<name>([\w_]+)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/gi;
@@ -301,4 +292,21 @@ export function parseXmlToolCalls(content: string): ToolCall[] {
     calls.push({ id: crypto.randomUUID(), name: m[1] as ToolName, args });
   }
   return calls;
+}
+
+/** Human label for tool chips in the UI */
+export function toolLabel(call: ToolCall, result?: ToolResult): string {
+  const a = call.args;
+  switch (call.name) {
+    case 'write_file': return result?.ok ? `Wrote ${shortName(a.path || '')}` : `Write ${shortName(a.path || '')}`;
+    case 'read_file': return `Read ${shortName(a.path || '')}`;
+    case 'delete_path': return result?.ok ? `Deleted ${shortName(a.path || '')}` : `Delete ${shortName(a.path || '')}`;
+    case 'create_folder': return result?.ok ? `Created ${shortName(a.path || '')}/` : `Create folder`;
+    case 'list_dir': return `List ${shortName(a.path || '.') || 'workspace'}`;
+    case 'run_command': return `$ ${(a.command || '').slice(0, 40)}`;
+    case 'rename_path': return `${shortName(a.from || '')} → ${shortName(a.to || '')}`;
+    case 'set_cwd': return `cd ${shortName(a.path || '')}`;
+    case 'get_cwd': return 'cwd';
+    default: return call.name;
+  }
 }
