@@ -1,47 +1,39 @@
 # Xoder ⚡
 
-**AI app & game builder that feels alive.**
+**Autonomous AI software engineer.**  
+Describe an app — Xoder creates files, folders, runs CMD/PowerShell, and builds it on your machine.
 
-Bring any OpenAI-compatible API key (OpenRouter by default). Your key and chats stay in localStorage / the desktop app.
+## What it does
 
-## Features (v2)
+- **Agent loop** with real tools: `write_file`, `read_file`, `list_dir`, `create_folder`, `delete_path`, `rename_path`, `run_command`
+- Works with OpenAI-compatible APIs that support tool calling (OpenRouter, etc.)
+- Falls back to XML tool-call format if the model has no native tools
+- **Auto-approve** mode (default) so the agent can work without clicking every step
+- OpenCode-inspired IDE layout: sessions · agent feed · files/activity
+- Custom frameless titlebar, file explorer, live tool activity panel
 
-- **Custom frameless titlebar** with smooth window controls
-- **Alive UI** — Framer Motion everywhere (list items, panels, typing indicators, micro-interactions)
-- **File Explorer** — create, delete, rename files & folders, open & edit files
-- **Integrated Terminal** — full **CMD** and **PowerShell** access with history
-- Projects sidebar + Files tab
-- Streaming chat with model fallbacks
-- Works in browser (chat only) and as a full desktop app (Files + Terminal unlocked)
-
-## Quick start
+## Run
 
 ```bash
 npm install
-npm run dev          # browser
-npm run desktop      # Electron desktop app (recommended)
-npm run dist         # build installers → release/
+npm run desktop    # required for agent tools
 ```
 
-In the app open **Settings**, paste your API key and one model ID per line (first = default).
+Browser-only (`npm run dev`) is chat UI without file/shell tools.
 
-## Desktop capabilities
+1. Open **Settings**
+2. Paste API key + model IDs (one per line)
+3. Pick a workspace folder in the Files panel
+4. Tell Xoder what to build → it writes files and runs commands
 
-| Feature            | Browser | Desktop |
-|--------------------|---------|---------|
-| Chat / code gen    | ✅      | ✅      |
-| Custom titlebar    | –       | ✅      |
-| File Explorer      | –       | ✅      |
-| Create/Delete files| –       | ✅      |
-| Terminal (cmd/pwsh)| –       | ✅      |
+## Stack
 
-## Tech
+React · Vite · TypeScript · Tailwind · Framer Motion · Electron
 
-- React 18 + Vite + TypeScript + Tailwind
-- Framer Motion
-- Electron (frameless + secure preload IPC)
-- OpenAI-compatible streaming
+## Publish
 
----
+```bash
+npm run dist
+```
 
-Made to feel **alive**. Go build something legendary. 🚀
+Installers land in `release/`. Put icons in `build/icon.ico` and `build/icon.png`.

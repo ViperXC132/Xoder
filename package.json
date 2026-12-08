@@ -2,8 +2,8 @@
   "name": "xoder",
   "private": true,
   "type": "module",
-  "version": "2.0.0",
-  "description": "Xoder — AI app & game builder that feels alive",
+  "version": "3.0.0",
+  "description": "Xoder — autonomous AI software engineer",
   "author": "Xoder",
   "main": "electron/main.cjs",
   "scripts": {
@@ -36,20 +36,25 @@
     "productName": "Xoder",
     "files": [
       "dist/**",
-      "electron/**"
+      "electron/**",
+      "build/**"
     ],
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
     "mac": {
       "target": "dmg",
+      "icon": "build/icon.png",
       "category": "public.app-category.developer-tools"
     },
     "linux": {
       "target": "AppImage",
+      "icon": "build/icon.png",
       "category": "Development"
     }
   }
