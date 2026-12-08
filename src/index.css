@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+body { @apply bg-ink text-fog font-sans antialiased; }
+:focus-visible { outline: 2px solid theme('colors.forge'); outline-offset: 2px; }
+.prose-x p { @apply my-2 leading-relaxed; }
+.prose-x h1, .prose-x h2, .prose-x h3 { @apply font-extrabold mt-4 mb-1; }
+.prose-x ul { @apply list-disc pl-5 my-2; }
+.prose-x ol { @apply list-decimal pl-5 my-2; }
+.prose-x pre { @apply bg-ink border border-edge rounded-md p-3 my-3 overflow-x-auto text-sm font-mono; }
+.prose-x code:not(pre code) { @apply bg-ink px-1 rounded font-mono text-[0.9em] text-forge; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
