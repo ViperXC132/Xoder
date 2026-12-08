@@ -240,7 +240,7 @@ export async function executeTool(
         }
         const stopCommand = () => { void api.killExec(call.id); };
         signal?.addEventListener('abort', stopCommand, { once: true });
-        let res;
+        let res: { ok: boolean; stdout: string; stderr: string; code: number };
         try {
           res = await api.exec(call.args.command || '', cmdCwd, shell, call.id);
         } finally {
