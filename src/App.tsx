@@ -205,12 +205,13 @@ export default function App() {
     let history: AgentMessage[] = [];
 
     if (!id) {
-      id = crypto.randomUUID();
+      const newId = crypto.randomUUID();
+      id = newId;
       setSessions((s) => [
-        { id, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }] },
+        { id: newId, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }] },
         ...s,
       ]);
-      setActiveId(id);
+      setActiveId(newId);
     } else {
       history = session?.messages ?? [];
       patchSession(id, (s) => ({
