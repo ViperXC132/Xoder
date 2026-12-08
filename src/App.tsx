@@ -145,12 +145,23 @@ export default function App() {
   };
 
   const newFolder = async () => {
-    if (!window.xoder || !workspace) return;
-    const name = prompt('Folder name');
+    if (!window.xoder) return;
+    let root = workspace;
+    if (!root) {
+      const picked = await window.xoder.selectFolder();
+      if (!picked.ok || !picked.path) return;
+      root = picked.path;
+      setWorkspace(root);
+    }
+    const name = prompt('Name this folder');
     if (!name?.trim()) return;
-    const sep = workspace.includes('\\') ? '\\' : '/';
-    const full = workspace.replace(/[\\/]$/, '') + sep + name.trim();
-    await window.xoder.createFolder(full);
+    const sep = root.includes('\\') ? '\\' : '/';
+    const full = root.replace(/[\\/]$/, '') + sep + name.trim();
+    const result = await window.xoder.createFolder(full);
+    if (!result.ok) {
+      alert(result.error || 'Could not create folder.');
+      return;
+    }
     setFileRefresh((n) => n + 1);
     setView('files');
   };
