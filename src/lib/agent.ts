@@ -126,6 +126,12 @@ export async function runAgent(opts: {
 }): Promise<AgentMessage[]> {
   const { settings, userMessage, history, cwd, setCwd, signal, onEvent, approveTool } = opts;
 
+  let currentCwd = cwd;
+  const updateCwd = (next: string) => {
+    currentCwd = next;
+    setCwd(next);
+  };
+
   const messages: AgentMessage[] = [
     {
       role: 'system',
@@ -135,11 +141,6 @@ export async function runAgent(opts: {
     { role: 'user', content: userMessage },
   ];
 
-  let currentCwd = cwd;
-  const updateCwd = (next: string) => {
-    currentCwd = next;
-    setCwd(next);
-  };
   let rounds = 0;
   const maxRounds = settings.maxToolRounds || 15;
 
