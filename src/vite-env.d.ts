@@ -18,12 +18,13 @@ interface XoderAPI {
   selectFolder: () => Promise<{ ok: boolean; path?: string }>;
   selectFile: () => Promise<{ ok: boolean; path?: string }>;
 
-  exec: (command: string, cwd?: string, shellType?: 'cmd' | 'pwsh' | 'powershell') => Promise<{
+  exec: (command: string, cwd?: string, shellType?: 'cmd' | 'pwsh' | 'powershell', requestId?: string) => Promise<{
     ok: boolean;
     stdout: string;
     stderr: string;
     code: number;
   }>;
+  killExec: (requestId: string) => Promise<{ ok: boolean }>;
   openExternal: (url: string) => Promise<{ ok: boolean }>;
   getPath: (name: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
 
