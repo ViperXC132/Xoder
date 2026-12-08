@@ -1,0 +1,304 @@
+/** Tool definitions + executor for the Xoder agent */
+
+export type ToolName =
+  | 'list_dir'
+  | 'read_file'
+  | 'write_file'
+  | 'create_folder'
+  | 'delete_path'
+  | 'rename_path'
+  | 'run_command'
+  | 'get_cwd'
+  | 'set_cwd';
+
+export interface ToolCall {
+  id: string;
+  name: ToolName;
+  args: Record<string, string>;
+}
+
+export interface ToolResult {
+  id: string;
+  name: ToolName;
+  ok: boolean;
+  output: string;
+}
+
+export const TOOL_DEFINITIONS = [
+  {
+    type: 'function' as const,
+    function: {
+      name: 'list_dir',
+      description: 'List files and folders in a directory. Use relative paths from workspace root, or absolute paths.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Directory path (default: current workspace)' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'read_file',
+      description: 'Read the full contents of a text file.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'File path relative to workspace or absolute' },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'write_file',
+      description: 'Create a new file or overwrite an existing file with the given content. Creates parent folders if needed.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'File path' },
+          content: { type: 'string', description: 'Full file content to write' },
+        },
+        required: ['path', 'content'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'create_folder',
+      description: 'Create a directory (and parents if needed).',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Folder path' },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'delete_path',
+      description: 'Delete a file or folder (recursive for folders).',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Path to delete' },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'rename_path',
+      description: 'Rename or move a file or folder.',
+      parameters: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: 'Current path' },
+          to: { type: 'string', description: 'New path' },
+        },
+        required: ['from', 'to'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'run_command',
+      description: 'Run a shell command (cmd.exe on Windows by default, or PowerShell if shell is pwsh). Use for npm, git, builds, scripts, etc. Working directory is the workspace unless cwd is set.',
+      parameters: {
+        type: 'object',
+        properties: {
+          command: { type: 'string', description: 'Command to execute' },
+          shell: { type: 'string', enum: ['cmd', 'pwsh'], description: 'Shell: cmd or pwsh (default cmd on Windows)' },
+          cwd: { type: 'string', description: 'Optional working directory' },
+        },
+        required: ['command'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'get_cwd',
+      description: 'Get the current workspace / working directory path.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'set_cwd',
+      description: 'Change the workspace working directory.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'New workspace path' },
+        },
+        required: ['path'],
+      },
+    },
+  },
+];
+
+function resolvePath(p: string | undefined, cwd: string): string {
+  if (!p || p === '.' || p === './') return cwd;
+  // Absolute (Windows or Unix)
+  if (/^([a-zA-Z]:[\\/]|\/)/.test(p)) return p;
+  const sep = cwd.includes('\\') ? '\\' : '/';
+  return cwd.replace(/[\\/]$/, '') + sep + p.replace(/^[\\/]/, '');
+}
+
+export async function executeTool(
+  call: ToolCall,
+  cwd: string,
+  setCwd: (p: string) => void
+): Promise<ToolResult> {
+  const api = window.xoder;
+  if (!api?.isElectron) {
+    return {
+      id: call.id,
+      name: call.name,
+      ok: false,
+      output: 'Tools only work in the Xoder desktop app. Run: npm run desktop',
+    };
+  }
+
+  try {
+    switch (call.name) {
+      case 'get_cwd': {
+        return { id: call.id, name: call.name, ok: true, output: cwd };
+      }
+      case 'set_cwd': {
+        const p = resolvePath(call.args.path, cwd);
+        const test = await api.listDir(p);
+        if (!test.ok) return { id: call.id, name: call.name, ok: false, output: test.error || 'Invalid path' };
+        setCwd(p);
+        return { id: call.id, name: call.name, ok: true, output: `Workspace set to: ${p}` };
+      }
+      case 'list_dir': {
+        const p = resolvePath(call.args.path, cwd);
+        const res = await api.listDir(p);
+        if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
+        const lines = (res.items || []).map((it: any) =>
+          `${it.isDirectory ? '[dir] ' : '[file]'} ${it.name}`
+        );
+        return {
+          id: call.id,
+          name: call.name,
+          ok: true,
+          output: lines.length ? lines.join('\n') : '(empty)',
+        };
+      }
+      case 'read_file': {
+        const p = resolvePath(call.args.path, cwd);
+        const res = await api.readFile(p);
+        if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
+        return { id: call.id, name: call.name, ok: true, output: res.content ?? '' };
+      }
+      case 'write_file': {
+        const p = resolvePath(call.args.path, cwd);
+        // ensure parent dir
+        const parent = p.replace(/[\\/][^\\/]+$/, '');
+        if (parent && parent !== p) await api.createFolder(parent);
+        const res = await api.writeFile(p, call.args.content ?? '');
+        if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
+        return { id: call.id, name: call.name, ok: true, output: `Wrote ${p} (${(call.args.content || '').length} chars)` };
+      }
+      case 'create_folder': {
+        const p = resolvePath(call.args.path, cwd);
+        const res = await api.createFolder(p);
+        if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
+        return { id: call.id, name: call.name, ok: true, output: `Created folder ${p}` };
+      }
+      case 'delete_path': {
+        const p = resolvePath(call.args.path, cwd);
+        const res = await api.deletePath(p);
+        if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
+        return { id: call.id, name: call.name, ok: true, output: `Deleted ${p}` };
+      }
+      case 'rename_path': {
+        const from = resolvePath(call.args.from, cwd);
+        const to = resolvePath(call.args.to, cwd);
+        const res = await api.rename(from, to);
+        if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
+        return { id: call.id, name: call.name, ok: true, output: `Renamed ${from} → ${to}` };
+      }
+      case 'run_command': {
+        const shell = (call.args.shell === 'pwsh' ? 'pwsh' : 'cmd') as 'cmd' | 'pwsh';
+        const cmdCwd = call.args.cwd ? resolvePath(call.args.cwd, cwd) : cwd;
+        const res = await api.exec(call.args.command || '', cmdCwd, shell);
+        const parts = [];
+        if (res.stdout) parts.push(res.stdout);
+        if (res.stderr) parts.push(res.stderr);
+        const out = parts.join('\n').trim() || `(exit ${res.code})`;
+        return {
+          id: call.id,
+          name: call.name,
+          ok: res.ok,
+          output: out.slice(0, 50000),
+        };
+      }
+      default:
+        return { id: call.id, name: call.name, ok: false, output: `Unknown tool: ${call.name}` };
+    }
+  } catch (e) {
+    return { id: call.id, name: call.name, ok: false, output: (e as Error).message };
+  }
+}
+
+/** Parse tool calls from OpenAI-style message */
+export function parseToolCallsFromMessage(msg: any): ToolCall[] {
+  const calls: ToolCall[] = [];
+  const tcs = msg?.tool_calls || msg?.function_call;
+  if (Array.isArray(tcs)) {
+    for (const tc of tcs) {
+      const name = (tc.function?.name || tc.name) as ToolName;
+      let args: Record<string, string> = {};
+      try {
+        const raw = tc.function?.arguments || tc.arguments || '{}';
+        args = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch {
+        args = {};
+      }
+      calls.push({ id: tc.id || crypto.randomUUID(), name, args });
+    }
+  } else if (tcs && typeof tcs === 'object') {
+    // legacy single function_call
+    const name = tcs.name as ToolName;
+    let args: Record<string, string> = {};
+    try {
+      args = typeof tcs.arguments === 'string' ? JSON.parse(tcs.arguments) : tcs.arguments || {};
+    } catch {
+      args = {};
+    }
+    calls.push({ id: crypto.randomUUID(), name, args });
+  }
+  return calls;
+}
+
+/** Fallback: parse XML-style tool calls from content for models without native tools */
+export function parseXmlToolCalls(content: string): ToolCall[] {
+  const calls: ToolCall[] = [];
+  const re = /<tool_call>\s*<name>([\w_]+)<\/name>\s*<arguments>([\s\S]*?)<\/arguments>\s*<\/tool_call>/gi;
+  let m;
+  while ((m = re.exec(content)) !== null) {
+    let args: Record<string, string> = {};
+    try {
+      args = JSON.parse(m[2].trim());
+    } catch {
+      args = { raw: m[2].trim() };
+    }
+    calls.push({ id: crypto.randomUUID(), name: m[1] as ToolName, args });
+  }
+  return calls;
+}
