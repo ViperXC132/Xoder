@@ -49,12 +49,11 @@ export default function Browser() {
         </button>
       </div>
       {/* Electron webview */}
-      {/* @ts-expect-error webview is Electron-only */}
       <webview
         src={current}
         className="flex-1 w-full"
         style={{ border: 'none' }}
-        allowpopups="true"
+        allowpopups={true}
       />
     </div>
   );
