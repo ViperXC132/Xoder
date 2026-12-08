@@ -129,12 +129,17 @@ export async function runAgent(opts: {
   const messages: AgentMessage[] = [
     {
       role: 'system',
-      content: xoderSystemPrompt + `\n\nCurrent workspace: ${cwd}\nYou have tools. Use them to create files, run commands, and build software. Prefer write_file + run_command over just describing code. Always act.`,
+      content: xoderSystemPrompt + `\n\nCurrent workspace: ${currentCwd}\nYou have tools. Use them to create files, run commands, and build software. Prefer write_file + run_command over just describing code. Always act.`,
     },
     ...history,
     { role: 'user', content: userMessage },
   ];
 
+  let currentCwd = cwd;
+  const updateCwd = (next: string) => {
+    currentCwd = next;
+    setCwd(next);
+  };
   let rounds = 0;
   const maxRounds = settings.maxToolRounds || 15;
 
@@ -147,7 +152,8 @@ export async function runAgent(opts: {
     try {
       response = await chatCompletion(settings, messages, signal, true);
     } catch (e) {
-      // Fallback: try without tools (XML mode)
+      if (signal.aborted) break;
+      // Fallback: try without tools (XML mode). Buffer the response so raw tool XML never leaks into chat.
       try {
         onEvent({ type: 'status', text: 'Retrying without native tools…' });
         const text = await streamText(
@@ -160,12 +166,12 @@ export async function runAgent(opts: {
                 'If you need to use a tool, output exactly:\n<tool_call>\n<name>TOOL_NAME</name>\n<arguments>{"key":"value"}</arguments>\n</tool_call>\nYou may output multiple tool_call blocks. After tools run you will get results.',
             },
           ],
-          (t) => onEvent({ type: 'text', text: t }),
+          () => {},
           signal
         );
         response = { content: text, tool_calls: undefined };
       } catch (e2) {
-        onEvent({ type: 'error', error: (e2 as Error).message });
+        if (!signal.aborted) onEvent({ type: 'error', error: (e2 as Error).message });
         break;
       }
     }
@@ -226,7 +232,7 @@ export async function runAgent(opts: {
       }
 
       onEvent({ type: 'tool_start', tool: call });
-      const result = await executeTool(call, cwd, setCwd);
+      const result = await executeTool(call, currentCwd, updateCwd, signal);
       onEvent({ type: 'tool_end', tool: call, result });
       messages.push({
         role: 'tool',
