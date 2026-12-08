@@ -1,11 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import TitleBar from './components/TitleBar';
 import FileExplorer from './components/FileExplorer';
 import Browser from './components/Browser';
 import Skills from './components/Skills';
 import SettingsPage from './components/SettingsPage';
+import {
+  IconChat,
+  IconFiles,
+  IconBrowser,
+  IconSkills,
+  IconSettings,
+  IconPlus,
+  IconHome,
+  IconCheck,
+  IconSpinner,
+  IconAlert,
+} from './components/Icons';
 import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
 import { toolLabel, type ToolCall, type ToolResult } from './lib/tools';
 
@@ -18,10 +30,7 @@ type Settings = {
   shell: 'cmd' | 'pwsh';
 };
 
-type Account = {
-  name: string;
-  setupDone: boolean;
-};
+type Account = { name: string; setupDone: boolean };
 
 type Session = {
   id: string;
@@ -54,6 +63,14 @@ const STARTERS = [
   'Build a simple Node CLI that prints hello',
 ];
 
+const NAV: { id: View; label: string; icon: ReactNode }[] = [
+  { id: 'chat', label: 'Chat', icon: <IconChat /> },
+  { id: 'files', label: 'Files', icon: <IconFiles /> },
+  { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
+  { id: 'skills', label: 'Skills', icon: <IconSkills /> },
+  { id: 'settings', label: 'Settings', icon: <IconSettings /> },
+];
+
 function useStored<T>(name: string, init: T) {
   const [v, setV] = useState<T>(() => {
     try {
@@ -70,14 +87,6 @@ function useStored<T>(name: string, init: T) {
   }, [name, v]);
   return [v, setV] as const;
 }
-
-const NAV: { id: View; label: string; icon: string }[] = [
-  { id: 'chat', label: 'Chat', icon: '✦' },
-  { id: 'files', label: 'Files', icon: '☰' },
-  { id: 'browser', label: 'Browser', icon: '◎' },
-  { id: 'skills', label: 'Skills', icon: '⚡' },
-  { id: 'settings', label: 'Settings', icon: '⚙' },
-];
 
 export default function App() {
   const [account, setAccount] = useStored<Account>('xoder.account', { name: '', setupDone: false });
@@ -152,6 +161,30 @@ export default function App() {
     setAccount({ name: setupName.trim(), setupDone: true });
   };
 
+  const resetAll = () => {
+    const keys = [
+      'xoder.account',
+      'xoder.sessions.v3',
+      'xoder.sessions.v2',
+      'xoder.sessions',
+      'xoder.settings.v3',
+      'xoder.settings.v2',
+      'xoder.settings',
+      'xoder.skills',
+      'xoder.chats',
+    ];
+    for (const k of keys) localStorage.removeItem(k);
+    setAccount({ name: '', setupDone: false });
+    setSessions([]);
+    setSettings(DEFAULTS);
+    setSkills(['web', 'api']);
+    setActiveId(null);
+    setOpenFile(null);
+    setView('chat');
+    setSetupName('');
+    setSetupKey('');
+  };
+
   const send = async (text: string) => {
     const q = text.trim();
     if (!q || busy) return;
@@ -190,10 +223,7 @@ export default function App() {
     const ac = new AbortController();
     abortRef.current = ac;
 
-    const skillHint =
-      skills.length > 0
-        ? `\nPreferred skills: ${skills.join(', ')}.`
-        : '';
+    const skillHint = skills.length > 0 ? `\nPreferred skills: ${skills.join(', ')}.` : '';
 
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
@@ -255,7 +285,6 @@ export default function App() {
     setFileRefresh((n) => n + 1);
   };
 
-  // ── Account gate ──────────────────────────────────────────────────────────
   if (!account.setupDone) {
     return (
       <div className="h-full flex flex-col bg-ink text-fog">
@@ -267,8 +296,10 @@ export default function App() {
             className="w-full max-w-md space-y-6"
           >
             <div className="text-center space-y-2">
-              <div className="inline-flex w-14 h-14 rounded-2xl bg-forge items-center justify-center text-ink text-2xl font-black shadow-forge mx-auto">
-                X
+              <div className="inline-flex w-14 h-14 rounded-2xl bg-forge items-center justify-center text-ink mx-auto">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
+                </svg>
               </div>
               <h1 className="text-3xl font-bold tracking-tight">Welcome to Xoder</h1>
               <p className="text-dim text-sm">Autonomous AI software engineer. Set up once, then build.</p>
@@ -311,16 +342,16 @@ export default function App() {
     );
   }
 
-  // ── Main app ──────────────────────────────────────────────────────────────
   return (
     <div className="h-full flex flex-col bg-ink text-fog overflow-hidden">
       <TitleBar />
 
       <div className="flex-1 flex min-h-0">
-        {/* Icon rail */}
         <nav className="w-14 shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
-          <div className="w-8 h-8 rounded-lg bg-forge flex items-center justify-center text-ink text-xs font-black mb-3">
-            X
+          <div className="w-8 h-8 rounded-lg bg-forge flex items-center justify-center text-ink mb-3">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
+            </svg>
           </div>
 
           {NAV.map((n) => (
@@ -328,7 +359,7 @@ export default function App() {
               key={n.id}
               title={n.label}
               onClick={() => setView(n.id)}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center text-base transition ${
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition ${
                 view === n.id
                   ? 'bg-forge/20 text-forge'
                   : 'text-dim hover:text-fog hover:bg-edge/50'
@@ -343,16 +374,16 @@ export default function App() {
           <button
             title="New folder"
             onClick={newFolder}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-forge hover:bg-edge/50 text-lg"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-forge hover:bg-edge/50"
           >
-            +
+            <IconPlus />
           </button>
           <button
             title="New session"
             onClick={newSession}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 text-sm font-bold"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50"
           >
-            ⌂
+            <IconHome />
           </button>
 
           <div
@@ -363,7 +394,6 @@ export default function App() {
           </div>
         </nav>
 
-        {/* Secondary: sessions list when on chat */}
         {view === 'chat' && (
           <aside className="w-52 shrink-0 border-r border-edge/40 flex flex-col bg-[#0a0a10]">
             <div className="p-3 border-b border-edge/30">
@@ -403,14 +433,11 @@ export default function App() {
           </aside>
         )}
 
-        {/* Main content */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {view === 'settings' && (
-            <SettingsPage settings={settings} onChange={setSettings} />
+            <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
           )}
-
           {view === 'skills' && <Skills enabled={skills} onChange={setSkills} />}
-
           {view === 'browser' && <Browser />}
 
           {view === 'files' && (
@@ -500,14 +527,7 @@ export default function App() {
 
                   {busy && (
                     <div className="flex items-center gap-2 text-dim text-xs">
-                      {[0, 1, 2].map((i) => (
-                        <motion.span
-                          key={i}
-                          className="w-1.5 h-1.5 rounded-full bg-forge"
-                          animate={{ opacity: [0.3, 1, 0.3] }}
-                          transition={{ repeat: Infinity, duration: 0.7, delay: i * 0.12 }}
-                        />
-                      ))}
+                      <IconSpinner className="animate-spin text-forge" />
                       Working…
                     </div>
                   )}
@@ -571,8 +591,9 @@ function Row({ item }: { item: ActivityItem }) {
   }
   if (item.kind === 'error') {
     return (
-      <div className="text-sm border border-red-500/40 bg-red-500/10 text-red-300 rounded-xl px-3 py-2">
-        {item.text}
+      <div className="flex items-start gap-2 text-sm border border-red-500/40 bg-red-500/10 text-red-300 rounded-xl px-3 py-2">
+        <IconAlert className="shrink-0 mt-0.5" />
+        <span>{item.text}</span>
       </div>
     );
   }
@@ -588,7 +609,13 @@ function Row({ item }: { item: ActivityItem }) {
             : 'border-red-500/30 text-red-400'
         }`}
       >
-        <span>{item.status === 'running' ? '…' : item.result?.ok ? '✓' : '!'}</span>
+        {item.status === 'running' ? (
+          <IconSpinner className="animate-spin" />
+        ) : item.result?.ok ? (
+          <IconCheck />
+        ) : (
+          <IconAlert />
+        )}
         <span>{label}</span>
       </div>
     );
