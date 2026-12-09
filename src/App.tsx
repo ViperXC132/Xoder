@@ -546,19 +546,31 @@ export default function App() {
         onEvent,
       });
       const cleanMessages = finalMessages.map((message) => message.role === 'assistant' ? { ...message, content: message.content.replace(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/gi, (_block, raw) => { try { const choice = JSON.parse(raw); return '\n\n[Clarification question: ' + String(choice.question || 'Choose an option') + ']'; } catch { return ''; } }).replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : message);
-      const skillBlock = skillsToApply.some((skill) => skill.id === 'skill-creator')
-        ? finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n').match(/<xoder-skill>\s*(\{[\s\S]*?\})\s*<\/xoder-skill>/i)
-        : null;
+      const skillOutput = skillsToApply.some((skill) => skill.id === 'skill-creator')
+        ? [...finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content), ...((sessions.find((s) => s.id === sid)?.activity ?? []).filter((item) => item.kind === 'text').map((item) => item.text))].join('\n')
+        : '';
+      const skillBlock = skillOutput.match(/<xoder-skill>\s*([\s\S]*?)\s*<\/xoder-skill>/i);
+      let skillCreated = false;
       if (skillBlock) {
         try {
           const created = JSON.parse(skillBlock[1]) as { name?: string; description?: string; instruction?: string };
-          if (created.name && created.instruction && !skills.some((s) => s.name.toLowerCase() === created.name!.toLowerCase())) {
-            setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: created.name!, description: created.description || 'Created by Skill Creator', instruction: created.instruction! }]);
+          const cleanName = created.name?.trim();
+          const cleanInstruction = created.instruction?.trim();
+          if (cleanName && cleanInstruction && !skills.some((s) => s.name.toLowerCase() === cleanName.toLowerCase())) {
+            setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: cleanName, description: created.description?.trim() || 'Created by Skill Creator', instruction: cleanInstruction }]);
+            skillCreated = true;
           }
-        } catch { /* Invalid skill definitions are ignored. */ }
-        patchSession(sid, (s) => ({ ...s, messages: cleanMessages, activity: s.activity.map((item) => item.kind === 'text' ? { ...item, text: item.text.replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : item).filter((item) => item.kind !== 'text' || item.text) }));
-      } else {
-        patchSession(sid, (s) => ({ ...s, messages: cleanMessages }));
+        } catch (error) {
+          console.warn('Xoder could not parse the generated skill:', error);
+        }
+      }
+      patchSession(sid, (s) => ({
+        ...s,
+        messages: cleanMessages,
+        activity: s.activity.map((item) => item.kind === 'text' ? { ...item, text: item.text.replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : item).filter((item) => item.kind !== 'text' || item.text),
+      }));
+      if (skillsToApply.some((skill) => skill.id === 'skill-creator') && !skillCreated) {
+        patchSession(sid, (s) => ({ ...s, activity: [...s.activity, { kind: 'text', text: 'I could not save a structured skill from that response. Please ask Skill Creator to return the skill in the required <xoder-skill> JSON format, or create it directly from Skills → Add skill.' }] }));
       }
     } catch (err) {
       if (!ac.signal.aborted) {
@@ -647,15 +659,7 @@ export default function App() {
   return (
     <div className={`xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden ${isElectron ? 'electron-window' : ''}`}>
               <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
-                <div className="min-w-0 flex items-center gap-2">
-                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
-                    <span className="text-[11px] text-dim">Session /</span>
-                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
-                    <span className="text-dim text-xs">⌄</span>
-                  </button>
-                  <span className="text-[10px] text-dim">{account.name}</span>
-                </div>
-                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
+                <div className="flex-1 min-w-0" />
                 {busy && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
                     <IconSpinner className="animate-spin" />
@@ -704,6 +708,16 @@ export default function App() {
               {n.icon}
             </button>
           ))}
+
+          <button
+            title="Quick Assistant"
+            aria-label="Quick Assistant"
+            aria-pressed={quickOpen}
+            onClick={() => { setQuickOpen((v) => !v); setActivePanel(null); setSessionsOpen(false); }}
+            className={`xoder-rail-button w-11 h-11 rounded-xl flex items-center justify-center transition ${quickOpen ? 'bg-forge/20 text-forge' : 'text-dim hover:text-fog hover:bg-edge/50'}`}
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>
+          </button>
 
           <div className="flex-1" />
 
