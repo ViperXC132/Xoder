@@ -224,7 +224,7 @@ export default function App() {
     setQuickMessages((items) => [...items, { role: 'user', content: question }]);
     setQuickBusy(true);
     try {
-      const response = await fetch(${settings.base.replace(/\/$/, '')}/chat/completions\`, {
+      const response = await fetch(`${settings.base.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.key}` },
         body: JSON.stringify({
