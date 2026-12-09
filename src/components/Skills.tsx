@@ -38,7 +38,7 @@ export default function Skills({ enabled, onChange }: Props) {
   const all = [...defaults, ...custom].filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="xoder-skills h-full overflow-y-auto">
       <div className="max-w-4xl mx-auto p-6 md:p-8 space-y-6">
         <div className="flex items-end justify-between gap-4">
           <div><p className="text-[11px] uppercase tracking-[.22em] text-forge font-semibold">Xoder capabilities</p>
@@ -51,11 +51,11 @@ export default function Skills({ enabled, onChange }: Props) {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a skill…" className="flex-1 bg-transparent outline-none text-sm"/>
           <span className="text-xs text-dim">{enabled.length} active</span>
         </div>
-        <div className="grid md:grid-cols-2 gap-3">
+        <div className="xoder-skill-grid grid md:grid-cols-2 gap-3">
           {all.map((s, index) => {
             const on = enabled.some((x) => x.id === s.id);
             return <motion.button key={s.id} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{delay:index*.035}}
-              onClick={() => toggle(s)} className={`group text-left rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-0.5 ${on ? 'border-forge/50 bg-forge/[.07] shadow-[0_8px_30px_-20px_rgba(255,180,80,.25)]' : 'border-edge bg-panel/50 hover:border-edge/90'}`}>
+              onClick={() => toggle(s)} className={`xoder-skill-card group text-left rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-0.5 ${on ? 'border-forge/50 bg-forge/[.07] shadow-[0_8px_30px_-20px_rgba(255,180,80,.25)]' : 'border-edge bg-panel/50 hover:border-edge/90'}`}>
               <div className="flex items-start gap-3">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${on ? 'bg-forge/15 text-forge' : 'bg-edge/70 text-dim'}`}>
                   {s.id === 'skill-creator' ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg>
