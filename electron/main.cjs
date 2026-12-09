@@ -395,7 +395,7 @@ ipcMain.handle('terminal:start', (_event, terminalId, shellType = 'pwsh', cwd) =
     const workingDirectory = cwd && fsSync.existsSync(cwd) ? cwd : app.getPath('documents');
     let executable, args;
     if (isWin && shellType === 'cmd') { executable = process.env.ComSpec || 'cmd.exe'; args = ['/d', '/q', '/k']; }
-    else if (isWin) { executable = 'pwsh.exe'; args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command', '-']; }
+    else if (isWin) { executable = 'powershell.exe'; args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command', '-']; }
     else { executable = process.env.SHELL || '/bin/bash'; args = ['--noprofile', '--norc', '-i']; }
     const child = spawn(executable, args, { cwd: workingDirectory, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     terminalProcesses.set(terminalId, { child, terminalId });
