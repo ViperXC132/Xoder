@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { IconPlus, IconCheck } from './Icons';
 
@@ -71,8 +72,8 @@ export default function Skills({ enabled, onChange }: Props) {
         <p className="text-xs text-dim">Two built-in skills are included by default. Your custom skills are stored locally on this device.</p>
       </div>
       <AnimatePresence>
-        {adding && <motion.div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}>
-          <motion.div initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}} className="w-full max-w-lg rounded-2xl border border-edge bg-[#14141d] shadow-2xl p-5 space-y-4">
+        {adding && createPortal(<motion.div className="fixed inset-0 z-[1000] bg-black/65 backdrop-blur-sm flex items-start sm:items-center justify-center overflow-y-auto p-4" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}>
+          <motion.div initial={{opacity:0,y:18,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:12}} className="w-full max-w-[min(640px,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-edge bg-[#14141d] shadow-2xl p-5 sm:p-6 space-y-4">
             <div><p className="text-[11px] uppercase tracking-widest text-forge font-semibold">Skill studio</p><h2 className="text-xl font-bold mt-1">Add a skill</h2><p className="text-xs text-dim mt-1">Give Xoder a reusable playbook for a specific kind of work.</p></div>
             <label className="block space-y-1"><span className="text-xs text-dim">Skill name</span><input autoFocus value={name} onChange={(e)=>setName(e.target.value)} placeholder="e.g. React Native Builder" className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"/></label>
             <label className="block space-y-1"><span className="text-xs text-dim">Short description</span><input value={description} onChange={(e)=>setDescription(e.target.value)} placeholder="What should this skill help with?" className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"/></label>
@@ -80,7 +81,7 @@ export default function Skills({ enabled, onChange }: Props) {
             {error && <p className="text-xs text-red-400">{error}</p>}
             <div className="flex justify-end gap-2 pt-1"><button onClick={()=>{setAdding(false);setError('');}} className="px-4 py-2 rounded-lg text-sm text-dim hover:bg-edge">Cancel</button><button onClick={addSkill} disabled={!name.trim()} className="px-4 py-2 rounded-lg bg-forge text-ink text-sm font-semibold disabled:opacity-40">Create skill</button></div>
           </motion.div>
-        </motion.div>}
+        </motion.div>, document.body)}
       </AnimatePresence>
     </div>
   );
