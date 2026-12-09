@@ -73,7 +73,16 @@ export default function Browser() {
 
   const addTab = useCallback((url = 'about:blank') => {
     const tab = { id: crypto.randomUUID(), url, title: url === 'about:blank' ? 'New tab' : 'Loading…' };
-    setTabs((all) => [...all, tab]);
+    setTabs((all) => {
+      if (all.length < 8) return [...all, tab];
+      const activeTabId = localStorage.getItem(ACTIVE_KEY);
+      const evict = all.find((item) => item.id !== activeTabId) || all[0];
+      cleanups.current.get(evict.id)?.();
+      cleanups.current.delete(evict.id);
+      refs.current.delete(evict.id);
+      setLoadedTabIds((ids) => ids.filter((id) => id !== evict.id));
+      return [...all.filter((item) => item.id !== evict.id), tab];
+    });
     setActiveId(tab.id);
     setLoadedTabIds((ids) => [...ids, tab.id]);
     setAddress(url);
