@@ -243,6 +243,39 @@ export default function App() {
     setView('chat');
   };
 
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) {
+        if (event.key === 'Escape') {
+          setSessionsOpen(false);
+          setActivePanel(null);
+          setQuickOpen(false);
+          setPlusOpen(false);
+        }
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (event.shiftKey && key === 'n') {
+        event.preventDefault();
+        newSession();
+      } else if (key === 'p' && !event.shiftKey) {
+        event.preventDefault();
+        setSessionsOpen((open) => !open);
+      } else if (event.shiftKey && key === 't') {
+        event.preventDefault();
+        setView('chat');
+        setActivePanel('terminal');
+      } else if (key === ',') {
+        event.preventDefault();
+        setView('chat');
+        setActivePanel('settings');
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [newSession]);
+
   const renameSession = (id: string, currentTitle: string) => {
     const nextTitle = window.prompt('Rename session', currentTitle);
     if (nextTitle === null) return;
