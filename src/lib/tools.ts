@@ -226,7 +226,7 @@ export async function executeTool(
         if (parent && parent !== p) await api.createFolder(parent);
         const res = await api.writeFile(p, call.args.content ?? '');
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Wrote ${shortName(p)}` };
+        return { id: call.id, name: call.name, ok: true, output: `Wrote ${shortName(p)}`, filePath: p, fileContent: call.args.content ?? '' };
       }
 
       case 'create_folder': {
