@@ -125,12 +125,13 @@ export default function App() {
   const activity = session?.activity ?? [];
 
   useEffect(() => {
-    if (isElectron && window.xoder && !workspace) {
-      window.xoder.getPath('documents').then((res) => {
+    const api = window.xoder;
+    if (isElectron && api && !workspace) {
+      api.getPath('documents').then(async (res) => {
         if (res.ok && res.path) {
-          const separator = window.xoder.platform === 'win32' ? '\\' : '/';
+          const separator = api.platform === 'win32' ? '\\' : '/';
           const root = res.path.replace(/[\\/]$/, '') + separator + 'Xoder';
-          const created = await window.xoder.createFolder(root);
+          const created = await api.createFolder(root);
           if (created.ok) setWorkspace(root);
         }
       });
