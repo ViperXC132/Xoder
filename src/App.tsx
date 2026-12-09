@@ -826,7 +826,7 @@ function Row({ item }: { item: ActivityItem }) {
     const isCommand = item.call.name === 'run_command';
     return (
       <div className={`xoder-tool-result max-w-[92%] rounded-lg border text-xs ${item.status === 'running' ? 'border-forge/30' : item.result?.ok ? 'border-edge' : 'border-red-500/30'}`}>
-        <details open={isCommand && item.status === 'running'}>
+        <details open={isCommand}>
           <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer list-none">
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.status === 'running' ? 'bg-forge animate-pulse' : item.result?.ok ? 'bg-emerald-400' : 'bg-red-400'}`}/>
             <span className="font-mono flex-1 min-w-0 truncate">{label}</span>
