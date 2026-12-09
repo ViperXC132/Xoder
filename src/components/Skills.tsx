@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { IconPlus, IconCheck } from './Icons';
 
-export type Skill = { id: string; name: string; description: string; instruction: string };
+export type Skill = { id: string; name: string; description: string; instruction: string; enabled?: boolean };
 const DEFAULT_SKILLS: Skill[] = [
   { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked to create a skill, design a reusable playbook with a concise name, description and detailed instruction. At the end of your final response, emit exactly one machine-readable block in this format: <xoder-skill>{"name":"Skill Name","description":"Short description","instruction":"Full reusable instructions"}</xoder-skill>. The app automatically saves valid blocks as custom skills. Do not emit this block unless you have actually created a useful skill.' },
   { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding and computer tasks clearly.', instruction: 'Prefer simple, reliable solutions. Explain briefly, inspect before editing, and verify changes.' },
@@ -29,11 +29,15 @@ export default function Skills({ enabled, onChange }: Props) {
       setError('A skill with that name already exists.');
       return;
     }
-    onChange([...enabled, { id: `custom-${crypto.randomUUID()}`, name: clean, description: description.trim() || 'Custom workflow skill', instruction: instruction.trim() || `Apply the ${clean} workflow carefully and verify the result.` }]);
+    onChange([...enabled, { id: `custom-${crypto.randomUUID()}`, name: clean, description: description.trim() || 'Custom workflow skill', instruction: instruction.trim() || `Apply the ${clean} workflow carefully and verify the result.`, enabled: true }]);
     setName(''); setDescription(''); setInstruction(''); setError(''); setAdding(false);
   };
 
-  const toggle = (skill: Skill) => onChange(enabled.some((s) => s.id === skill.id) ? enabled.filter((s) => s.id !== skill.id) : [...enabled, skill]);
+  const toggle = (skill: Skill) => {
+    const existing = enabled.find((item) => item.id === skill.id);
+    if (existing) onChange(enabled.map((item) => item.id === skill.id ? { ...item, enabled: item.enabled === false } : item));
+    else onChange([...enabled, { ...skill, enabled: true }]);
+  };
   const defaults = DEFAULT_SKILLS;
   const custom = enabled.filter((s) => !defaults.some((d) => d.id === s.id));
   const all = [...defaults, ...custom].filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(query.toLowerCase()));
@@ -50,11 +54,11 @@ export default function Skills({ enabled, onChange }: Props) {
         <div className="flex items-center gap-3 rounded-xl border border-edge bg-panel/60 px-3 py-2.5">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a skill…" className="flex-1 bg-transparent outline-none text-sm"/>
-          <span className="text-xs text-dim">{enabled.length} active</span>
+          <span className="text-xs text-dim">{enabled.filter((s) => s.enabled !== false).length} active</span>
         </div>
         <div className="xoder-skill-grid grid md:grid-cols-2 gap-3">
           {all.map((s, index) => {
-            const on = enabled.some((x) => x.id === s.id);
+            const on = enabled.some((x) => x.id === s.id && x.enabled !== false);
             return <motion.button key={s.id} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{delay:index*.035}}
               onClick={() => toggle(s)} className={`xoder-skill-card group text-left rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-0.5 ${on ? 'border-forge/50 bg-forge/[.07] shadow-[0_8px_30px_-20px_rgba(255,180,80,.25)]' : 'border-edge bg-panel/50 hover:border-edge/90'}`}>
               <div className="flex items-start gap-3">
