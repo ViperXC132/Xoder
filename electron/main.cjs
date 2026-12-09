@@ -230,7 +230,8 @@ ipcMain.handle('shell:exec', (_e, command, cwd, shellType = 'cmd', requestId) =>
       }
       finish({ ok: false, code: 1, stderr: stderr || err.message });
     });
-    child.once('close', (code) => finish({ ok: code === 0, code: code ?? 1 }));
+    const initialChild = child;
+    child.once('close', (code) => { if (activeChild === initialChild) finish({ ok: code === 0, code: code ?? 1 }); });
   });
 });
 
