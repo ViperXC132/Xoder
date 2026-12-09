@@ -126,3 +126,12 @@ export const IconAlert = memo(function IconAlert({ className }: { className?: st
     </Svg>
   );
 });
+
+export const IconTerminal = memo(function IconTerminal({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <path d="m4 6 5 5-5 5" />
+      <path d="M12 17h8" />
+    </Svg>
+  );
+});

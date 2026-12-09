@@ -3,9 +3,119 @@ const path = require('path');
 const fs = require('fs').promises;
 const fsSync = require('fs');
 const { spawn } = require('child_process');
+const Database = require('better-sqlite3');
 const runningCommands = new Map();
 
 let mainWindow = null;
+
+let database = null;
+
+function initializeDatabase() {
+  const dbPath = path.join(app.getPath('userData'), 'xoder.sqlite');
+  fsSync.mkdirSync(path.dirname(dbPath), { recursive: true });
+  database = new Database(dbPath);
+  database.pragma('journal_mode = WAL');
+  database.pragma('foreign_keys = ON');
+  database.pragma('busy_timeout = 5000');
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS app_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      workspace_path TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      archived INTEGER NOT NULL DEFAULT 0,
+      payload TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id TEXT NOT NULL,
+      ordinal INTEGER NOT NULL,
+      payload TEXT NOT NULL,
+      FOREIGN KEY(session_id) REFERENCES sessions(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_sessions_updated ON sessions(updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_messages_session_order ON messages(session_id, ordinal);
+  `);
+}
+
+function persistStoredValue(key, value) {
+  if (!database) throw new Error('Local database is not available');
+  const now = Date.now();
+  const write = database.transaction(() => {
+    database.prepare(`
+      INSERT INTO app_state(key, value, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+    `).run(key, value, now);
+
+    if (key === 'xoder.sessions.v3') {
+      const sessions = JSON.parse(value);
+      if (!Array.isArray(sessions)) throw new Error('Session data must be an array');
+      const upsert = database.prepare(`
+        INSERT INTO sessions(id, title, workspace_path, created_at, updated_at, pinned, archived, payload)
+        VALUES (@id, @title, @workspace_path, @created_at, @updated_at, @pinned, @archived, @payload)
+        ON CONFLICT(id) DO UPDATE SET
+          title=excluded.title, workspace_path=excluded.workspace_path,
+          updated_at=excluded.updated_at, pinned=excluded.pinned,
+          archived=excluded.archived, payload=excluded.payload
+      `);
+      const insertMessage = database.prepare(
+        'INSERT INTO messages(session_id, ordinal, payload) VALUES (?, ?, ?)'
+      );
+      const keep = new Set();
+      for (const session of sessions) {
+        if (!session || typeof session.id !== 'string') continue;
+        keep.add(session.id);
+        const createdAt = Number(session.createdAt) || now;
+        upsert.run({
+          id: session.id,
+          title: String(session.title || 'New session').slice(0, 80),
+          workspace_path: typeof session.workspacePath === 'string' ? session.workspacePath : null,
+          created_at: createdAt,
+          updated_at: Number(session.updatedAt) || now,
+          pinned: session.pinned ? 1 : 0,
+          archived: session.archived ? 1 : 0,
+          payload: JSON.stringify(session)
+        });
+        database.prepare('DELETE FROM messages WHERE session_id = ?').run(session.id);
+        (Array.isArray(session.messages) ? session.messages : []).forEach((message, index) => {
+          insertMessage.run(session.id, index, JSON.stringify(message));
+        });
+      }
+      const existing = database.prepare('SELECT id FROM sessions').all();
+      const remove = database.prepare('DELETE FROM sessions WHERE id = ?');
+      for (const row of existing) if (!keep.has(row.id)) remove.run(row.id);
+    }
+  });
+  write();
+}
+
+ipcMain.handle('storage:get', (_event, key) => {
+  try {
+    if (!database) return { ok: false, error: 'Local database is unavailable' };
+    const row = database.prepare('SELECT value FROM app_state WHERE key = ?').get(String(key));
+    return { ok: true, value: row ? row.value : null };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
+ipcMain.handle('storage:set', (_event, key, value) => {
+  try {
+    persistStoredValue(String(key), String(value));
+    return { ok: true };
+  } catch (error) {
+    console.error('[Xoder storage]', error);
+    return { ok: false, error: error.message };
+  }
+});
+
 
 // Keep one application instance and let Chromium's built-in background throttling
 // reduce idle CPU use. Renderer/GPU processes are managed by Electron itself.
@@ -289,6 +399,10 @@ ipcMain.handle('app:getPath', async (_e, name) => {
   }
 });
 
-if (hasSingleInstance) app.whenReady().then(createWindow);
+if (hasSingleInstance) app.whenReady().then(() => {
+  try { initializeDatabase(); }
+  catch (error) { console.error('[Xoder database initialization failed]', error); }
+  createWindow();
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
