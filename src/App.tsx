@@ -1071,7 +1071,7 @@ export default function App() {
                 <Browser />
               </div>}
               <div className="h-full min-h-0" style={{ display: activePanel === 'terminal' ? 'block' : 'none' }}>
-                <Terminal cwd={workspace} onCwdChange={setWorkspace} active={activePanel === 'terminal'} />
+                <Terminal cwd={workspace} onCwdChange={setWorkspace} isOpen={activePanel === 'terminal'} />
               </div>
             </div>
           </aside>
