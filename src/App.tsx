@@ -476,31 +476,88 @@ export default function App() {
     const skillsToApply = selectedSkill ? [selectedSkill] : [];
     const skillHint = skillsToApply.length ? '\n\nApply these skills where relevant:\n' + skillsToApply.map((s) => '## ' + s.name + '\n' + s.description + '\n' + s.instruction).join('\n\n') : '';
 
+    // The model can split control tags across SSE token boundaries. Buffer the
+    // incomplete suffix so control blocks are parsed only after their full JSON arrives.
+    let pendingAgentText = '';
+    const appendAgentText = (raw: string, flush = false) => {
+      pendingAgentText += raw;
+      const act: ActivityItem[] = [];
+      const markers = [
+        { open: '<xoder-options>', close: '</xoder-options>', kind: 'options' as const },
+        { open: '<xoder-skill>', close: '</xoder-skill>', kind: 'skill' as const },
+      ];
+      let visible = '';
+      while (pendingAgentText) {
+        const lower = pendingAgentText.toLowerCase();
+        const found = markers
+          .map((marker) => ({ marker, index: lower.indexOf(marker.open) }))
+          .filter((entry) => entry.index >= 0)
+          .sort((a, b) => a.index - b.index)[0];
+        if (!found) {
+          if (flush) {
+            visible += pendingAgentText.replace(/<\\/?xoder-(?:options|skill)>/gi, '');
+            pendingAgentText = '';
+          } else {
+            const keep = markers.reduce((max, marker) => {
+              const maxLength = Math.min(marker.open.length - 1, pendingAgentText.length);
+              for (let length = maxLength; length > max; length--) {
+                if (pendingAgentText.toLowerCase().endsWith(marker.open.slice(0, length))) return length;
+              }
+              return max;
+            }, 0);
+            visible += keep ? pendingAgentText.slice(0, -keep) : pendingAgentText;
+            pendingAgentText = keep ? pendingAgentText.slice(-keep) : '';
+          }
+          break;
+        }
+        if (found.index > 0) visible += pendingAgentText.slice(0, found.index);
+        const bodyStart = found.index + found.marker.open.length;
+        const closeIndex = lower.indexOf(found.marker.close, bodyStart);
+        if (closeIndex < 0) {
+          if (flush) {
+            pendingAgentText = pendingAgentText.slice(bodyStart);
+            continue;
+          }
+          pendingAgentText = pendingAgentText.slice(found.index);
+          break;
+        }
+        const body = pendingAgentText.slice(bodyStart, closeIndex).trim();
+        if (found.marker.kind === 'options') {
+          try {
+            const parsed = JSON.parse(body) as { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] };
+            if (Array.isArray(parsed.options)) {
+              const options = parsed.options.slice(0, 8).map((option) => {
+                if (typeof option === 'string') return { label: option, value: option };
+                const label = String(option.label || option.value || '').trim();
+                return { label, description: option.description, value: String(option.value || label) };
+              }).filter((option) => option.label && option.value);
+              if (options.length) act.push({ kind: 'options', question: String(parsed.question || 'Choose an option'), options });
+            }
+          } catch {
+            // Ignore malformed control blocks rather than exposing raw markup in chat.
+          }
+        }
+        pendingAgentText = pendingAgentText.slice(closeIndex + found.marker.close.length);
+      }
+      if (visible.trim()) act.unshift({ kind: 'text', text: visible });
+      if (act.length) {
+        patchSession(sid, (sessionState) => {
+          const next = [...sessionState.activity];
+          for (const item of act) {
+            if (item.kind === 'text') {
+              const last = next[next.length - 1];
+              if (last?.kind === 'text') next[next.length - 1] = { kind: 'text', text: last.text + item.text };
+              else next.push(item);
+            } else next.push(item);
+          }
+          return { ...sessionState, activity: next };
+        });
+      }
+    };
+
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
-        const choice = e.text.match(/<xoder-options>\s*([\s\S]*?)\s*<\/xoder-options>/i);
-        let parsed: { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] } | null = null;
-        if (choice) {
-          try { parsed = JSON.parse(choice[1]); } catch { parsed = null; }
-        }
-        const visibleText = choice ? e.text.replace(choice[0], '').trim() : e.text;
-        patchSession(sid, (s) => {
-          const act = [...s.activity];
-          if (visibleText) {
-            const last = act[act.length - 1];
-            if (last?.kind === 'text') act[act.length - 1] = { kind: 'text', text: last.text + visibleText };
-            else act.push({ kind: 'text', text: visibleText });
-          }
-          if (parsed && Array.isArray(parsed.options)) {
-            const options = parsed.options.slice(0, 8).map((option) => {
-              if (typeof option === 'string') return { label: option, value: option };
-              const label = String(option.label || option.value || '').trim();
-              return { label, description: option.description, value: String(option.value || label) };
-            }).filter((option) => option.label && option.value);
-            if (options.length) act.push({ kind: 'options', question: parsed.question || 'Choose an option', options });
-          }
-          return { ...s, activity: act };
-        });
+        appendAgentText(e.text);
       } else if (e.type === 'tool_start' && e.tool) {
         patchSession(sid, (s) => ({
           ...s,
@@ -554,6 +611,7 @@ export default function App() {
         signal: ac.signal,
         onEvent,
       });
+      appendAgentText('', true);
       const cleanMessages = finalMessages.map((message) => message.role === 'assistant' ? { ...message, content: message.content.replace(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/gi, (_block, raw) => { try { const choice = JSON.parse(raw); return '\n\n[Clarification question: ' + String(choice.question || 'Choose an option') + ']'; } catch { return ''; } }).replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : message);
       const skillBlock = skillsToApply.some((skill) => skill.id === 'skill-creator')
         ? finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n').match(/<xoder-skill>\s*(\{[\s\S]*?\})\s*<\/xoder-skill>/i)
