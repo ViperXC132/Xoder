@@ -38,7 +38,7 @@ function readTabs(): BrowserTab[] {
 
 export default function Browser() {
   const [tabs, setTabs] = useState<BrowserTab[]>(readTabs);
-  const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_KEY) || readTabs()[0]?.id || '');
+  const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_KEY) || '');
   const [address, setAddress] = useState(() => readTabs()[0]?.url || START_URL);
   const [navState, setNavState] = useState<Record<string, { back: boolean; forward: boolean; loading: boolean }>>({});
   const refs = useRef(new Map<string, WebviewElement>());
@@ -47,6 +47,9 @@ export default function Browser() {
   const active = tabs.find((tab) => tab.id === activeId) || tabs[0];
   const activeNav = navState[active?.id || ''] || { back: false, forward: false, loading: false };
 
+  useEffect(() => {
+    if (!tabs.some((tab) => tab.id === activeId) && tabs[0]) setActiveId(tabs[0].id);
+  }, [tabs, activeId]);
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
     tabsRef.current = tabs;
