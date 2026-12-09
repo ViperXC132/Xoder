@@ -71,6 +71,26 @@ const DEFAULTS: Settings = {
   reasoning: 'Balanced',
 };
 
+function formatAssistantMarkup(content: string): string {
+  return content
+    .replace(/<xoder-options>\\s*(\\{[\\s\\S]*?\\})\\s*<\\/xoder-options>/gi, (_block, raw) => {
+      try {
+        const parsed = JSON.parse(raw) as { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] };
+        if (!Array.isArray(parsed.options)) return '';
+        const choices = parsed.options.slice(0, 8).map((option) => {
+          if (typeof option === 'string') return option;
+          const label = String(option.label || option.value || '').trim();
+          const description = String(option.description || '').trim();
+          return label ? '- **' + label + '**' + (description ? ' — ' + description : '') : '';
+        }).filter(Boolean);
+        return choices.length ? '**' + String(parsed.question || 'Choose an option') + '**\\n\\n' + choices.join('\\n') : '';
+      } catch { return ''; }
+    })
+    .replace(/<xoder-skill>[\\s\\S]*?<\\/xoder-skill>/gi, '')
+    .replace(/<\\/?xoder-(?:options|skill)>/gi, '')
+    .trim();
+}
+
 const STARTERS = [
   'Create a Vite + React + Tailwind todo app',
   'Scaffold an Express API with /health',
@@ -500,7 +520,7 @@ export default function App() {
           .sort((a, b) => a.index - b.index)[0];
         if (!found) {
           if (flush) {
-            visible += pendingAgentText.replace(/<\\/?xoder-(?:options|skill)>/gi, '');
+            visible += pendingAgentText.replace(/<\/?xoder-(?:options|skill)>/gi, '');
             pendingAgentText = '';
           } else {
             const keep = markers.reduce((max, marker) => {
@@ -660,25 +680,27 @@ export default function App() {
 
   if (!account.setupDone) {
     return (
-      <div className="h-full flex flex-col bg-ink text-fog">
+      <div className="xoder-login-shell h-full flex flex-col text-fog">
         <TitleBar />
-        <div className="flex-1 flex items-center justify-center p-6">
+        <div className="xoder-login-stage flex-1 flex items-center justify-center p-6">
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="w-full max-w-md space-y-6"
+            initial={{ opacity: 0, y: 18, scale: .985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: .28, ease: 'easeOut' }}
+            className="xoder-login-card w-full max-w-md space-y-6"
           >
-            <div className="text-center space-y-2">
-              <div className="inline-flex w-14 h-14 rounded-2xl bg-forge items-center justify-center text-ink mx-auto">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+            <div className="text-center space-y-3">
+              <div className="xoder-login-mark mx-auto">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
                 </svg>
               </div>
+              <p className="xoder-login-eyebrow">YOUR DEVELOPMENT WORKSPACE</p>
               <h1 className="text-3xl font-bold tracking-tight">Welcome to Xoder</h1>
-              <p className="text-dim text-sm">Autonomous AI software engineer. Set up once, then build.</p>
+              <p className="text-dim text-sm">A focused workspace for building, debugging and shipping.</p>
             </div>
 
-            <div className="space-y-4 bg-panel border border-edge rounded-2xl p-5">
+            <div className="xoder-login-form space-y-4">
               <label className="block space-y-1.5">
                 <span className="text-sm text-dim">Account name</span>
                 <span className="block text-xs text-dim">3–20 letters or numbers. No spaces or symbols.</span>
@@ -687,7 +709,7 @@ export default function App() {
                   value={setupName}
                   onChange={(e) => { setSetupName(e.target.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20)); setSetupError(''); }}
                   onKeyDown={(e) => e.key === 'Enter' && finishSetup()}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
+                  className="xoder-login-input w-full rounded-lg px-3 py-2.5 text-sm outline-none"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -706,12 +728,12 @@ export default function App() {
               <button
                 onClick={finishSetup}
                 disabled={!/^[a-zA-Z0-9]{3,20}$/.test(setupName)}
-                className="w-full py-3 rounded-xl bg-forge text-ink font-semibold hover:brightness-110 disabled:opacity-40 transition"
+                className="xoder-login-submit w-full py-3 rounded-xl font-semibold disabled:opacity-40 transition"
               >
                 Continue
               </button>
             </div>
-            <p className="text-center text-xs text-dim">You can change models and keys anytime in Settings.</p>
+            <p className="xoder-login-footnote text-center text-xs text-dim">You can change models and keys anytime in Settings.</p>
           </motion.div>
         </div>
       </div>
@@ -1054,7 +1076,7 @@ export default function App() {
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
               {quickMessages.length === 0 && <div className="pt-10 px-3 text-center"><div className="w-12 h-12 mx-auto rounded-2xl bg-forge/10 text-forge flex items-center justify-center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6"/></svg></div><h3 className="font-semibold mt-4">Ask me anything</h3><p className="text-xs text-dim mt-2 leading-relaxed">A lightweight assistant for questions, ideas and explanations. It works whether the main agent is busy or idle.</p></div>}
-              {quickMessages.map((m, index) => <div key={index} className={m.role === 'user' ? 'ml-5 rounded-2xl rounded-br-sm bg-forge/15 border border-forge/15 px-3 py-2.5 text-sm' : 'mr-3 rounded-2xl rounded-bl-sm bg-panel border border-edge px-3 py-2.5 text-sm prose-x'}>{m.role === 'assistant' ? <ReactMarkdown>{m.content}</ReactMarkdown> : m.content}</div>)}
+              {quickMessages.map((m, index) => <div key={index} className={m.role === 'user' ? 'ml-5 rounded-2xl rounded-br-sm bg-forge/15 border border-forge/15 px-3 py-2.5 text-sm' : 'mr-3 rounded-2xl rounded-bl-sm bg-panel border border-edge px-3 py-2.5 text-sm prose-x'}>{m.role === 'assistant' ? <ReactMarkdown>{formatAssistantMarkup(m.content)}</ReactMarkdown> : m.content}</div>)}
               {quickBusy && <div className="text-xs text-forge flex items-center gap-2"><IconSpinner className="animate-spin"/>Thinking…</div>}
               <div ref={quickEndRef}/>
             </div>
