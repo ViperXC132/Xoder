@@ -73,6 +73,7 @@ export default function Browser() {
     setActiveId(tab.id);
     setAddress(url);
   }, []);
+  useEffect(() => window.xoder?.onBrowserNewTab((url) => addTab(url)), [addTab]);
 
   const closeTab = (id: string) => {
     const current = tabsRef.current;
