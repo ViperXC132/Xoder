@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('xoder', {
     return () => ipcRenderer.removeListener('shell:output', handler);
   },
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  onBrowserNewTab: (cb) => {
+    const handler = (_e, url) => cb(url);
+    ipcRenderer.on('browser:new-tab', handler);
+    return () => ipcRenderer.removeListener('browser:new-tab', handler);
+  },
 
   // App helpers
   getPath: (name) => ipcRenderer.invoke('app:getPath', name),
