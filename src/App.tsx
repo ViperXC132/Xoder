@@ -243,6 +243,9 @@ export default function App() {
     setView('chat');
   };
 
+  const shortcutNewSession = useRef(newSession);
+  shortcutNewSession.current = newSession;
+
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
@@ -258,7 +261,7 @@ export default function App() {
       const key = event.key.toLowerCase();
       if (event.shiftKey && key === 'n') {
         event.preventDefault();
-        newSession();
+        shortcutNewSession.current();
       } else if (key === 'p' && !event.shiftKey) {
         event.preventDefault();
         setSessionsOpen((open) => !open);
@@ -274,7 +277,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [newSession]);
+  }, []);
 
   const renameSession = (id: string, currentTitle: string) => {
     const nextTitle = window.prompt('Rename session', currentTitle);
