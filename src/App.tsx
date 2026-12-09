@@ -73,7 +73,7 @@ const DEFAULTS: Settings = {
 
 function formatAssistantMarkup(content: string): string {
   return content
-    .replace(/<xoder-options>\\s*(\\{[\\s\\S]*?\\})\\s*<\\/xoder-options>/gi, (_block, raw) => {
+    .replace(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/gi, (_block, raw) => {
       try {
         const parsed = JSON.parse(raw) as { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] };
         if (!Array.isArray(parsed.options)) return '';
@@ -83,11 +83,11 @@ function formatAssistantMarkup(content: string): string {
           const description = String(option.description || '').trim();
           return label ? '- **' + label + '**' + (description ? ' — ' + description : '') : '';
         }).filter(Boolean);
-        return choices.length ? '**' + String(parsed.question || 'Choose an option') + '**\\n\\n' + choices.join('\\n') : '';
+        return choices.length ? '**' + String(parsed.question || 'Choose an option') + '**\n\n' + choices.join('\n') : '';
       } catch { return ''; }
     })
-    .replace(/<xoder-skill>[\\s\\S]*?<\\/xoder-skill>/gi, '')
-    .replace(/<\\/?xoder-(?:options|skill)>/gi, '')
+    .replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '')
+    .replace(/<\/?xoder-(?:options|skill)>/gi, '')
     .trim();
 }
 
@@ -720,7 +720,7 @@ export default function App() {
                   type="password"
                   value={setupKey}
                   onChange={(e) => setSetupKey(e.target.value)}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
+                  className="xoder-login-input w-full rounded-lg px-3 py-2.5 text-sm outline-none"
 
                 />
               </label>
