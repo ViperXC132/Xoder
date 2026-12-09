@@ -759,7 +759,7 @@ export default function App() {
 
         {view === 'chat' && sessionsOpen && (
           <>
-          <aside style={{ width: 320, position: 'absolute', top: 50, bottom: 0, left: session ? 68 : 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
+          <aside style={{ width: 320, position: 'absolute', top: 78, bottom: 0, left: session ? 68 : 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
             <div className="xoder-conversations-head p-4 border-b border-edge/40 space-y-3">
               <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Sessions</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.filter((s) => !!s.archived === showArchived).length}</span></div>
               <button type="button" onClick={() => setShowArchived((value) => !value)} className="text-left text-[11px] text-dim hover:text-forge">{showArchived ? '← Back to recent sessions' : 'View archived sessions →'}</button>
@@ -769,9 +769,9 @@ export default function App() {
                 <input value={sessionSearch} onChange={(e)=>setSessionSearch(e.target.value)} placeholder="Search sessions" className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-dim"/>
               </div>
             </div>
-            <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Recent</div>
+            <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">{showArchived ? "Archived" : "Main session · Recent chats"}</div>
             <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1">
-              {sessions.filter((s) => !!s.archived === showArchived && s.title.toLowerCase().includes(sessionSearch.toLowerCase())).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((s) => (
+              {sessions.filter((s) => !!s.archived === showArchived && s.title.toLowerCase().includes(sessionSearch.toLowerCase())).sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId) || Number(!!b.pinned) - Number(!!a.pinned)).map((s) => (
                 <div
                   key={s.id}
                   className={`xoder-session group flex items-center rounded-xl text-sm border transition-colors ${
@@ -921,7 +921,7 @@ export default function App() {
                     }}
                     className="xoder-main-input flex-1 bg-ink border border-edge rounded-2xl px-4 py-3.5 text-sm resize-none outline-none focus:border-forge"
                   />
-                  <label className="h-12 w-12 shrink-0 rounded-xl border border-edge flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 cursor-pointer" title="Attach files"><input type="file" multiple className="hidden" accept="image/*,.txt,.md,.json,.js,.jsx,.ts,.tsx,.css,.html,.xml,.yml,.yaml,.py,.cs,.java,.c,.cpp,.h,.hpp,.go,.rs,.sql,.sh,.bat,.ps1,.log,.csv,.pdf" onChange={async (event) => { const files = Array.from(event.target.files || []); const loaded = await Promise.all(files.map(async (file) => { if (file.type.startsWith('image/')) return { name: file.name, type: file.type, content: '', image: await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); }) }; if (file.size > 2 * 1024 * 1024) return { name: file.name, type: file.type, content: '[File too large to inline; open it from the workspace instead.]' }; return { name: file.name, type: file.type || 'text/plain', content: await file.text() }; })); setPendingAttachments((items) => [...items, ...loaded]); event.target.value = ''; }} /><span className="text-xl leading-none">＋</span></label>
+                  <label className="h-12 w-12 shrink-0 rounded-xl border border-edge flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 cursor-pointer" title="Attach files"><input type="file" multiple className="hidden" accept="image/*,.txt,.md,.json,.js,.jsx,.ts,.tsx,.css,.html,.xml,.yml,.yaml,.py,.cs,.java,.c,.cpp,.h,.hpp,.go,.rs,.sql,.sh,.bat,.ps1,.log,.csv" onChange={async (event) => { const files = Array.from(event.target.files || []); const loaded = await Promise.all(files.map(async (file) => { if (file.type.startsWith('image/')) return { name: file.name, type: file.type, content: '', image: await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); }) }; if (file.size > 2 * 1024 * 1024) return { name: file.name, type: file.type, content: '[File too large to inline; open it from the workspace instead.]' }; return { name: file.name, type: file.type || 'text/plain', content: await file.text() }; })); setPendingAttachments((items) => [...items, ...loaded]); event.target.value = ''; }} /><span className="text-xl leading-none">＋</span></label>
                   {busy ? (
                     <button
                       type="button"
@@ -937,7 +937,7 @@ export default function App() {
                   ) : (
                     <button
                       type="submit"
-                      disabled={!input.trim()}
+                      disabled={!input.trim() && pendingAttachments.length === 0}
                       className="xoder-run-button px-6 min-h-[48px] rounded-xl bg-forge text-ink font-semibold text-sm disabled:opacity-40"
                     >
                       Run
