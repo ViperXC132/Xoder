@@ -565,6 +565,7 @@ export default function App() {
         </nav>
 
         {view === 'chat' && (
+          <>
           <aside style={{ width: conversationWidth }} className="shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12]">
             <div className="p-4 border-b border-edge/40 space-y-3">
               <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Conversations</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.length}</span></div>
@@ -603,6 +604,7 @@ export default function App() {
             </div>
           </aside>
           <div onMouseDown={() => setResizingConversations(true)} title="Drag to resize conversations" className="w-1 shrink-0 cursor-col-resize hover:bg-forge/50 active:bg-forge/70 transition-colors" />
+          </>
         )}
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
