@@ -115,7 +115,6 @@ export default function Terminal({ cwd }: Props) {
         <span className="text-forge">{active?.shell === 'cmd' ? 'CMD' : 'PowerShell'}</span>
         <span className="truncate flex-1" title={cwd}>{cwd}</span>
         <button onClick={() => active && patchTab(active.id, { lines: [] })} className="hover:text-fog">Clear</button>
-        <button onClick={() => active && void window.xoder?.writeTerminal(active.id, '\u0003')} disabled={!active?.alive} className="hover:text-red-400 disabled:opacity-40">Interrupt</button>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1 select-text">
         {!active && <div className="text-dim">Starting terminal…</div>}
