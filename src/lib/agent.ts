@@ -261,7 +261,7 @@ export async function runAgent(opts: {
       const isReadOnly = (call: ToolCall) =>
         call.name === 'list_dir' || call.name === 'read_file' || call.name === 'get_cwd';
 
-      if (isReadOnly(first)) {
+      if (isReadOnly(first) && settings.autoApprove) {
         const batch: ToolCall[] = [];
         while (toolIndex < toolCalls.length && batch.length < 4 && isReadOnly(toolCalls[toolIndex])) {
           batch.push(toolCalls[toolIndex++]);
@@ -288,8 +288,8 @@ export async function runAgent(opts: {
         continue;
       }
 
-      if (!settings.autoApprove && approveTool) {
-        const ok = await approveTool(call);
+      if (!settings.autoApprove) {
+        const ok = approveTool ? await approveTool(call) : false;
         if (!ok) {
           const denied: ToolResult = { id: call.id, name: call.name, ok: false, output: 'User denied this tool call.' };
           onEvent({ type: 'tool_end', tool: call, result: denied });
