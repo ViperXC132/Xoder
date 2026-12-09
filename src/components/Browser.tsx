@@ -31,7 +31,7 @@ function normalizeUrl(raw: string) {
 function readTabs(): BrowserTab[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    if (Array.isArray(parsed) && parsed.length) return parsed.filter((t) => t && typeof t.id === 'string' && typeof t.url === 'string').slice(0, 8);
+    if (Array.isArray(parsed) && parsed.length) return parsed.filter((t) => t && typeof t.id === 'string' && typeof t.url === 'string').slice(0, 8).map((tab) => tab.url === 'about:blank' && (!tab.title || tab.title === 'New tab') ? { ...tab, url: START_URL, title: 'New tab' } : tab);
   } catch { /* ignore invalid browser state */ }
   return [{ id: crypto.randomUUID(), url: START_URL, title: 'New tab' }];
 }
@@ -71,8 +71,8 @@ export default function Browser() {
 
   const selectTab = (id: string) => { setActiveId(id); setLoadedTabIds((ids) => ids.includes(id) ? ids : [...ids, id]); };
 
-  const addTab = useCallback((url = 'about:blank') => {
-    const tab = { id: crypto.randomUUID(), url, title: url === 'about:blank' ? 'New tab' : 'Loading…' };
+  const addTab = useCallback((url = START_URL) => {
+    const tab = { id: crypto.randomUUID(), url, title: url === START_URL || url === 'about:blank' ? 'New tab' : 'Loading…' };
     setTabs((all) => {
       if (all.length < 8) return [...all, tab];
       const activeTabId = localStorage.getItem(ACTIVE_KEY);
