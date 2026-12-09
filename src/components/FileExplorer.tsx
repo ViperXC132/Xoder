@@ -107,12 +107,12 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
   const handleCreate = async () => {
     if (!window.xoder) return;
     const cleanName = newName.trim();
-    if (!cleanName || cleanName === '.' || cleanName === '..' || /[\\\\/<>:"|?*\\0]/.test(cleanName)) {
+    if (!cleanName || cleanName === '.' || cleanName === '..' || cleanName.includes('/') || cleanName.includes('\\') || /[<>:"|?*\0]/.test(cleanName)) {
       setError('Enter a valid file or folder name without path separators.');
       return;
     }
     try {
-      const full = cwd.replace(/[/\\\\]$/, '') + (cwd.includes('\\\\') ? '\\\\' : '/') + cleanName;
+      const full = cwd.replace(/[/\\]$/, '') + (cwd.includes('\\') ? '\\' : '/') + cleanName;
       const res = creating === 'folder'
         ? await window.xoder.createFolder(full)
         : await window.xoder.createFile(full);
@@ -215,7 +215,10 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
           <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40">
             <span className="flex-1 min-w-0 truncate text-xs font-mono text-dim" title={editingPath}>{editingPath}</span>
             <button onClick={() => void saveFile()} disabled={saving || editingContent === savedContent} className="px-3 py-1.5 rounded-md bg-forge text-ink text-xs font-semibold disabled:opacity-40">{saving ? 'Saving…' : 'Save'}</button>
-            <button onClick={() => setEditingPath(null)} className="px-2 py-1.5 rounded-md text-xs text-dim hover:text-fog">Close</button>
+            <button onClick={() => {
+              if (editingContent !== savedContent && !confirm('Discard unsaved changes?')) return;
+              setEditingPath(null);
+            }} className="px-2 py-1.5 rounded-md text-xs text-dim hover:text-fog">Close</button>
           </div>
           <textarea value={editingContent} onChange={(event) => setEditingContent(event.target.value)} spellCheck={false} className="flex-1 min-h-0 w-full resize-none bg-[#090a0e] p-3 font-mono text-xs leading-relaxed text-fog outline-none" aria-label="File contents" />
           {editingContent !== savedContent && <div className="px-3 py-1.5 text-[10px] text-forge border-t border-edge/40">Unsaved changes</div>}
