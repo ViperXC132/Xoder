@@ -56,7 +56,7 @@ type ActivityItem =
   | { kind: 'tool'; call: ToolCall; result?: ToolResult; status: 'running' | 'done' }
   | { kind: 'error'; text: string }
   | { kind: 'user'; text: string }
-  | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[] };
+  | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
 
 type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings' | 'terminal';
 
@@ -861,7 +861,10 @@ export default function App() {
                   )}
 
                   {activity.map((item, i) => (
-                    <Row key={i} item={item} onSelect={(value) => send(value)} />
+                    <Row key={i} item={item} onSelect={(value) => {
+                      if (activeId) patchSession(activeId, (s) => ({ ...s, activity: s.activity.map((entry, index) => index === i && entry.kind === 'options' ? { ...entry, selected: value } : entry) }));
+                      send(value);
+                    }} />
                   ))}
 
                   {busy && activeId === busySessionId && (
@@ -1050,8 +1053,8 @@ function Row({ item, onSelect }: { item: ActivityItem; onSelect: (value: string)
         <p className="text-sm font-medium text-fog">{item.question}</p>
         <div className="grid gap-2">
           {item.options.map((option, index) => (
-            <button key={index} type="button" onClick={() => onSelect(option.value)} className="w-full text-left rounded-lg border border-edge/80 bg-ink/70 hover:border-forge/60 hover:bg-forge/5 px-3 py-2.5 transition">
-              <span className="block text-sm text-fog">{option.label}</span>
+            <button key={index} type="button" disabled={!!item.selected} onClick={() => onSelect(option.value)} className={'w-full text-left rounded-lg border px-3 py-2.5 transition ' + (item.selected === option.value ? 'border-forge/70 bg-forge/10' : item.selected ? 'border-edge/50 opacity-45 cursor-default' : 'border-edge/80 bg-ink/70 hover:border-forge/60 hover:bg-forge/5')}>
+              <span className="block text-sm text-fog">{option.label}{item.selected === option.value ? ' · Selected' : ''}</span>
               {option.description && <span className="block text-xs text-dim mt-1">{option.description}</span>}
             </button>
           ))}
