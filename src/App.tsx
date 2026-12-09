@@ -143,6 +143,7 @@ export default function App() {
   const [setupError, setSetupError] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [model, setModel] = useState('');
+  const [mode, setMode] = useState<'build' | 'plan' | 'ask' | 'debug' | 'review' | 'explain'>('build');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
@@ -438,6 +439,7 @@ export default function App() {
           autoApprove: settings.autoApprove,
           maxToolRounds: settings.maxToolRounds,
           shell: settings.shell,
+          mode,
         },
         userMessage: q + skillHint,
         history,
@@ -801,11 +803,22 @@ export default function App() {
                   className="xoder-composer max-w-3xl mx-auto flex flex-col gap-2 items-stretch"
                 >
                   {models.length > 0 && (
-                    <div className="flex items-center gap-2 px-2 pb-1">
-                      <span className="text-[10px] text-dim uppercase tracking-wider">Model</span>
-                      <select value={currentModel} onChange={(e) => setModel(e.target.value)} className="max-w-[280px] min-w-0 bg-transparent border-0 text-xs text-dim outline-none">
-                        {models.map((m) => <option key={m} value={m}>{m}</option>)}
+                    <div className="flex items-center gap-2 px-2 pb-1 flex-wrap">
+                      <span className="text-[10px] text-dim uppercase tracking-wider">Mode</span>
+                      <select aria-label="AI mode" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className="max-w-[150px] min-w-0 bg-transparent border-0 text-xs text-forge outline-none">
+                        <option value="build">Build</option>
+                        <option value="plan">Plan</option>
+                        <option value="ask">Ask</option>
+                        <option value="debug">Debug</option>
+                        <option value="review">Review</option>
+                        <option value="explain">Explain</option>
                       </select>
+                      {models.length > 0 && <>
+                        <span className="text-[10px] text-dim uppercase tracking-wider ml-2">Model</span>
+                        <select aria-label="AI model" value={currentModel} onChange={(e) => setModel(e.target.value)} className="max-w-[280px] min-w-0 bg-transparent border-0 text-xs text-dim outline-none">
+                          {models.map((m) => <option key={m} value={m}>{m}</option>)}
+                        </select>
+                      </>}
                     </div>
                   )}
                   <div className="relative">
