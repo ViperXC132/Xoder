@@ -432,6 +432,7 @@ export default function App() {
 
   const send = async (text: string, attachments = pendingAttachments) => {
     let q = text.trim();
+    if (!q && attachments.length) q = 'Please inspect these attached files: ' + attachments.map((file) => file.name).join(', ');
     if (!q || busy) return;
     let selectedSkill: Skill | undefined;
     const slash = q.match(/^\/([a-zA-Z0-9_-]+)(?:\s+|$)/);
@@ -558,7 +559,7 @@ export default function App() {
         },
         userMessage: attachments.length ? [
           { type: 'text', text: q + skillHint + '\n\nAttached files are included below. Use their contents as context.' },
-          ...attachments.map((file) => file.image ? { type: 'image_url', image_url: { url: file.image } } : { type: 'text', text: `\n\n--- Attached file: ${file.name} (${file.type || 'text'}) ---\n${file.content}\n--- End attached file ---` }),
+          ...attachments.flatMap((file) => file.image ? [{ type: 'text' as const, text: 'Attached image: ' + file.name }, { type: 'image_url' as const, image_url: { url: file.image } }] : [{ type: 'text' as const, text: `\n\n--- Attached file: ${file.name} (${file.type || 'text'}) ---\n${file.content}\n--- End attached file ---` }]),
         ] : q + skillHint,
         history,
         cwd: workspace || '.',
