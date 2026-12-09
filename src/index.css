@@ -542,3 +542,108 @@ body { background: #0d0e12; }
 @media (max-width: 760px) {
   .xoder-adaptive-panel { width: 100% !important; }
 }
+
+
+/* Xoder monochrome redesign */
+:root {
+  --xoder-bg: #0b0c0f;
+  --xoder-panel: #121317;
+  --xoder-panel-raised: #191b20;
+  --xoder-line: rgba(220,223,230,.12);
+  --xoder-glow: rgba(255,255,255,.07);
+}
+html, body, #root { background:#0b0c0f; }
+body, .xoder-shell, .xoder-chat-scroll { background:#0b0c0f !important; }
+.xoder-shell { background:linear-gradient(145deg,#0b0c0f,#0d0e12 55%,#0a0b0e) !important; }
+.xoder-rail { display:none !important; }
+.xoder-topbar {
+  height:76px !important; min-height:76px; position:relative; z-index:45;
+  background:rgba(15,16,20,.98) !important; border-color:#292b31 !important;
+  backdrop-filter:blur(18px);
+}
+.xoder-centered-brand {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  color:#f4f4f5; font-size:21px; font-weight:750; letter-spacing:-.065em;
+  pointer-events:none; text-shadow:0 2px 24px rgba(255,255,255,.12);
+}
+.xoder-toolbar-icon {
+  width:36px;height:36px;border:1px solid transparent;border-radius:10px;
+  display:inline-flex;align-items:center;justify-content:center;color:#858892;
+  transition:all .18s ease;
+}
+.xoder-toolbar-icon:hover {color:#f4f4f5;background:#24262c;border-color:#353740;transform:translateY(-1px)}
+.xoder-toolbar-icon.active {color:#f5f5f6;background:#292b32;border-color:#3b3d46}
+.xoder-toolbar-select {
+  min-height:36px;max-width:190px;padding:0 11px;border:1px solid #30323a;
+  border-radius:9px;background:#17191e;color:#d4d5da;font-size:11px;
+  display:flex;align-items:center;gap:10px;white-space:nowrap;
+}
+.xoder-toolbar-select span {color:#777b86}
+.xoder-toolbar-select:hover {background:#202228;border-color:#50535d;color:#fff}
+.xoder-model-select {max-width:210px;overflow:hidden;text-overflow:ellipsis}
+.xoder-menu-popover {
+  position:absolute;right:0;top:calc(100% + 9px);z-index:100;min-width:180px;
+  max-height:340px;overflow:auto;padding:5px;border:1px solid #343740;border-radius:12px;
+  background:#17191e;box-shadow:0 18px 50px rgba(0,0,0,.55);
+  animation:xoder-menu-in .16s ease-out both;
+}
+.xoder-menu-popover button {
+  display:block;width:100%;text-align:left;padding:9px 10px;border-radius:7px;
+  color:#b8bac2;font-size:12px;overflow-wrap:anywhere;
+}
+.xoder-menu-popover button:hover,.xoder-menu-popover button.selected {background:#2a2c33;color:#fff}
+.xoder-model-menu {min-width:240px;max-width:320px}
+.xoder-quick-toggle {height:38px;border-radius:9px!important;background:#1a1c21!important;border-color:#373941!important;color:#e2e3e7!important}
+.xoder-quick-toggle:hover {background:#292b31!important;border-color:#555862!important;color:#fff!important}
+.xoder-conversations {top:76px!important;left:0!important;background:#111216!important;border-color:#292b31!important}
+.xoder-conversations-head {border-color:#292b31!important}
+.xoder-conversations-head .text-forge {color:#b9bbc3!important}
+.xoder-new-session {background:#e7e8eb!important;color:#111216!important;box-shadow:none!important;border-radius:9px!important}
+.xoder-session.bg-forge\\/\\[.08\\] {background:#24262c!important;border-color:#41434b!important;box-shadow:none!important}
+.xoder-session .text-forge {color:#e7e8eb!important}
+.xoder-empty-center {
+  min-height:min(52vh,460px);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;text-align:center;animation:xoder-fade-up .5s ease both;
+}
+.xoder-empty-mark {
+  width:58px;height:58px;border:1px solid #555861;border-radius:18px;
+  display:grid;place-items:center;background:linear-gradient(145deg,#292b31,#14161a);
+  color:#f4f4f5;font-size:30px;font-weight:800;letter-spacing:-.1em;
+  box-shadow:0 16px 50px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.1);
+}
+.xoder-empty-wordmark {margin-top:15px;color:#f4f4f5;font-size:24px;font-weight:750;letter-spacing:-.07em}
+.xoder-composer-wrap {background:#101115!important;border-color:#292b31!important}
+.xoder-composer {background:#17191e!important;border-color:#353740!important;box-shadow:0 12px 36px rgba(0,0,0,.22)!important;border-radius:14px!important}
+.xoder-composer:focus-within {border-color:#777b86!important;box-shadow:0 0 0 2px rgba(255,255,255,.055)!important}
+.xoder-run-button {background:#e8e9ec!important;color:#111216!important;box-shadow:none!important;border-radius:9px!important}
+.xoder-run-button:hover:not(:disabled) {background:#fff!important;transform:translateY(-1px)}
+.xoder-attach-button {width:40px;min-height:44px;flex:0 0 auto;border:1px solid #383a43;border-radius:10px;color:#c4c6cd;background:#202228;font-size:21px}
+.xoder-attach-button:hover {background:#30323a;color:#fff}
+.xoder-attachment-chip {display:inline-flex;align-items:center;gap:7px;max-width:240px;padding:6px 9px;border:1px solid #393b44;border-radius:8px;background:#202228;color:#d5d6dc;font-size:11px}
+.xoder-attachment-chip button {color:#8e919b;font-size:15px}
+.xoder-attachment-chip button:hover {color:#fff}
+.xoder-modal-backdrop {position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.68);backdrop-filter:blur(8px);display:grid;place-items:center;padding:20px}
+.xoder-rename-modal {width:min(420px,100%);padding:22px;border:1px solid #3a3d46;border-radius:16px;background:#17191e;box-shadow:0 24px 80px rgba(0,0,0,.6);animation:xoder-menu-in .18s ease-out both}
+.xoder-rename-modal h3 {font-size:15px;font-weight:650;margin-bottom:14px;color:#f4f4f5}
+.xoder-rename-modal input {width:100%;padding:11px 12px;border:1px solid #3d4049;border-radius:9px;background:#0f1014;color:#f4f4f5;outline:none}
+.xoder-rename-modal input:focus {border-color:#8b8e98;box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+.xoder-rename-modal > div {display:flex;justify-content:flex-end;gap:8px;margin-top:17px}
+.xoder-rename-modal button {padding:8px 12px;border-radius:8px;font-size:12px;color:#c6c8cf;background:#292b32}
+.xoder-rename-modal button[type=submit] {background:#e8e9ec;color:#111216;font-weight:650}
+.xoder-rename-modal button:disabled {opacity:.4}
+.xoder-shell .text-forge {color:#d8dae0!important}
+.xoder-shell .bg-forge {background:#e6e7ea!important;color:#111216!important}
+.xoder-shell .border-forge {border-color:#777b86!important}
+.xoder-shell .bg-forge\\/10,.xoder-shell .bg-forge\\/20,.xoder-shell .bg-forge\\/\\[.07\\],.xoder-shell .bg-forge\\/\\[.08\\] {background:rgba(255,255,255,.07)!important}
+.xoder-shell .border-forge\\/25,.xoder-shell .border-forge\\/30,.xoder-shell .border-forge\\/50 {border-color:rgba(220,223,230,.22)!important}
+.xoder-shell .text-red-400 {color:#f08b8b!important}
+.xoder-shell button:focus-visible,.xoder-shell input:focus-visible,.xoder-shell textarea:focus-visible {outline:2px solid #aeb1ba!important;outline-offset:2px}
+.xoder-settings,.xoder-skills {background:#0e0f13!important}
+.xoder-settings-card,.xoder-skill-card {background:#17191e!important;border-color:#343740!important;box-shadow:none!important}
+.xoder-settings-card:hover,.xoder-skill-card:hover {border-color:#666a75!important}
+.xoder-settings-card input:focus,.xoder-settings-card textarea:focus,.xoder-settings-card select:focus {border-color:#858995!important;box-shadow:0 0 0 3px rgba(255,255,255,.06)!important}
+.xoder-quick-panel {background:#111216!important;border-color:#30323a!important}
+.xoder-quick-panel .bg-forge\\/15,.xoder-quick-panel .bg-forge\\/10 {background:#292b32!important;color:#e8e9ec!important}
+@keyframes xoder-menu-in {from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:1000px){.xoder-centered-brand{display:none}.xoder-model-select{max-width:140px}.xoder-toolbar-icon{width:32px;height:34px}}
+@media(prefers-reduced-motion:reduce){.xoder-empty-center,.xoder-menu-popover,.xoder-rename-modal{animation:none!important}}
