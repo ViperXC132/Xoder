@@ -496,3 +496,29 @@ body { background: #0d0e12; }
 .browser-nav:hover:not(:disabled) { color: #f1f1f4; background: #242630; }
 .browser-nav:disabled { opacity: .3; cursor: default; }
 .xoder-browser input { color: #e8e8ed; }
+
+
+/* Keep Electron's embedded browser guest in sync with the full flex viewport. */
+.xoder-browser {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0%;
+}
+.xoder-browser-viewport {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0%;
+  position: relative;
+}
+.xoder-browser-viewport webview {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+}

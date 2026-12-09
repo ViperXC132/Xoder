@@ -173,7 +173,7 @@ export default function Browser() {
   if (!isElectron) return <div className="h-full flex items-center justify-center text-dim text-sm p-6 text-center">The built-in browser is available in the Xoder desktop app.</div>;
 
   return (
-    <div className="xoder-browser h-full flex flex-col min-w-0 bg-ink">
+    <div className="xoder-browser h-full w-full min-w-0 min-h-0 flex flex-col flex-1 bg-ink">
       <div className="flex items-center gap-1 px-2 pt-2 border-b border-edge bg-[#101116]">
         <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto">
           {tabs.map((tab) => (
@@ -192,7 +192,7 @@ export default function Browser() {
         <input value={address} onChange={(event) => setAddress(event.target.value)} aria-label="Website address" className="flex-1 min-w-0 bg-panel border border-edge rounded-lg px-3 py-2 text-sm outline-none focus:border-forge" placeholder="Search or enter a URL (localhost:5173 works)" />
         <button type="submit" className="px-4 py-2 bg-forge text-ink text-sm font-semibold rounded-lg hover:brightness-110">Go</button>
       </form>
-      <div className="flex-1 min-h-0 relative bg-white">
+      <div className="xoder-browser-viewport relative flex-1 min-w-0 min-h-0 w-full bg-white">
         {tabs.filter((tab) => loadedTabIds.includes(tab.id)).map((tab) => (
           <webview
             key={tab.id}
@@ -200,7 +200,7 @@ export default function Browser() {
             data-tab-id={tab.id}
             src={tab.url}
             partition="persist:xoder-browser"
-            className="absolute inset-0 w-full h-full"
+            className="absolute inset-0 w-full h-full min-w-0 min-h-0"
             style={{ display: tab.id === activeId ? 'flex' : 'none', border: 0 }}
             allowpopups={true}
           />
