@@ -245,7 +245,7 @@ export async function runAgent(opts: {
     messages.push({
       role: 'assistant',
       content: response.content || '',
-      tool_calls: response.tool_calls || toolCalls.map((c) => ({
+      tool_calls: toolCalls.map((c) => ({
         id: c.id,
         type: 'function',
         function: { name: c.name, arguments: JSON.stringify(c.args) },
