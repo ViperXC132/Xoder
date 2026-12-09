@@ -584,7 +584,7 @@ export default function App() {
               {sessions.filter((s) => s.title.toLowerCase().includes(sessionSearch.toLowerCase())).map((s) => (
                 <div
                   key={s.id}
-                  className={`group flex items-center rounded-xl text-sm border transition-colors ${
+                  className={`xoder-session group flex items-center rounded-xl text-sm border transition-colors ${
                     s.id === activeId ? 'bg-forge/[.08] border-forge/25 text-fog' : 'border-transparent hover:bg-edge/40 text-dim hover:text-fog'
                   }`}
                 >
@@ -605,6 +605,11 @@ export default function App() {
                   </button>
                 </div>
               ))}
+            </div>
+            <div className="xoder-workspace-footer mx-3 mb-3 rounded-xl border border-edge/70 p-3">
+              <div className="flex items-center gap-2 mb-2"><span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,.45)]"/><span className="text-[10px] uppercase tracking-[.16em] text-dim font-semibold">Workspace ready</span></div>
+              <p className="text-xs font-medium text-fog truncate" title={workspace || 'Documents/Xoder'}>{workspace ? workspace.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : 'Documents / Xoder'}</p>
+              <p className="text-[10px] text-dim mt-1">Local project files</p>
             </div>
           </aside>
           <div onMouseDown={() => setResizingConversations(true)} title="Drag to resize conversations" className="w-1 shrink-0 cursor-col-resize hover:bg-forge/50 active:bg-forge/70 transition-colors" />
