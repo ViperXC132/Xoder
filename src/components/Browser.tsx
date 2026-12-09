@@ -42,6 +42,7 @@ export default function Browser() {
   const [address, setAddress] = useState(() => readTabs()[0]?.url || START_URL);
   const [navState, setNavState] = useState<Record<string, { back: boolean; forward: boolean; loading: boolean }>>({});
   const refs = useRef(new Map<string, WebviewElement>());
+  const cleanups = useRef(new Map<string, () => void>());
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const active = tabs.find((tab) => tab.id === activeId) || tabs[0];
@@ -103,8 +104,15 @@ export default function Browser() {
     }
   };
 
-  const attachWebview = (id: string, element: HTMLElement | null) => {
-    if (!element) { refs.current.delete(id); return; }
+  const attachWebview = (id: string, element: HTMLElement | null): void => {
+    if (!element) {
+      cleanups.current.get(id)?.();
+      cleanups.current.delete(id);
+      refs.current.delete(id);
+      return;
+    }
+    if (refs.current.get(id) === element) return;
+    cleanups.current.get(id)?.();
     const webview = element as WebviewElement;
     refs.current.set(id, webview);
     const updateNav = () => {
@@ -135,7 +143,7 @@ export default function Browser() {
     webview.addEventListener('page-title-updated', onTitle);
     webview.addEventListener('new-window', onPopup);
     webview.addEventListener('dom-ready', onDomReady);
-    return () => {
+    cleanups.current.set(id, () => {
       webview.removeEventListener('did-navigate', onNavigate);
       webview.removeEventListener('did-navigate-in-page', onNavigate);
       webview.removeEventListener('did-start-loading', onStart);
@@ -143,7 +151,7 @@ export default function Browser() {
       webview.removeEventListener('page-title-updated', onTitle);
       webview.removeEventListener('new-window', onPopup);
       webview.removeEventListener('dom-ready', onDomReady);
-    };
+    });
   };
 
   const isElectron = typeof window !== 'undefined' && !!window.xoder?.isElectron;
