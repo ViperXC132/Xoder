@@ -128,8 +128,8 @@ export default function App() {
     if (isElectron && window.xoder && !workspace) {
       window.xoder.getPath('documents').then((res) => {
         if (res.ok && res.path) {
-          const separator = res.path.includes('\\\\') ? '\\\\' : '/';
-          const root = res.path.replace(/[\\\\/]$/, '') + separator + 'Xoder';
+          const separator = window.xoder.platform === 'win32' ? '\\' : '/';
+          const root = res.path.replace(/[\\/]$/, '') + separator + 'Xoder';
           const created = await window.xoder.createFolder(root);
           if (created.ok) setWorkspace(root);
         }
@@ -224,7 +224,7 @@ export default function App() {
     setQuickMessages((items) => [...items, { role: 'user', content: question }]);
     setQuickBusy(true);
     try {
-      const response = await fetch(`${settings.base.replace(/\/$/, '')}/chat/completions`, {
+      const response = await fetch(${settings.base.replace(/\/$/, '')}/chat/completions\`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.key}` },
         body: JSON.stringify({
