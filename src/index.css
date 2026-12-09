@@ -322,3 +322,39 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .xoder-hero-orb, .xoder-starter-card { animation: none !important; }
 }
+
+
+/* Consistent surfaces across secondary workspaces */
+.xoder-settings, .xoder-skills { background: radial-gradient(ellipse at 50% -20%, rgba(244,174,83,.055), transparent 42%); }
+.xoder-settings > div, .xoder-skills > div { max-width: 920px; padding-top: 34px; padding-bottom: 48px; }
+.xoder-settings-card {
+  position: relative; overflow: hidden;
+  background: linear-gradient(145deg, rgba(23,25,36,.82), rgba(14,15,23,.86));
+  border-color: rgba(174,181,210,.12);
+  box-shadow: 0 12px 36px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.025);
+  transition: border-color .2s ease, transform .2s ease;
+}
+.xoder-settings-card:hover { border-color: rgba(244,174,83,.2); }
+.xoder-settings-card h2 { letter-spacing: -.015em; }
+.xoder-settings-card input, .xoder-settings-card textarea, .xoder-settings-card select {
+  background-color: rgba(8,9,15,.72);
+  border-color: rgba(174,181,210,.15);
+  border-radius: 12px;
+}
+.xoder-settings-card input:focus, .xoder-settings-card textarea:focus, .xoder-settings-card select:focus {
+  border-color: rgba(244,174,83,.55);
+  box-shadow: 0 0 0 3px rgba(244,174,83,.07);
+}
+.xoder-skill-card {
+  min-height: 132px;
+  background: linear-gradient(145deg, rgba(24,26,37,.82), rgba(14,15,23,.9));
+  border-color: rgba(174,181,210,.12);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+.xoder-skill-card:hover { border-color: rgba(244,174,83,.3); box-shadow: 0 12px 30px rgba(0,0,0,.18); }
+.xoder-skill-grid { gap: 14px; }
+.xoder-settings header h1, .xoder-skills h1 { letter-spacing: -.045em; }
+.xoder-settings-card button, .xoder-skills button { transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease; }
+.xoder-quick-panel > div:first-child { background: rgba(255,255,255,.018); border-color: var(--xoder-line); }
+.xoder-quick-panel form { background: rgba(8,9,15,.32); }
+.xoder-quick-panel textarea { border-radius: 10px; }
