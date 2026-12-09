@@ -64,7 +64,7 @@ export const IconBrowser = memo(function IconBrowser({ className }: { className?
 export const IconSkills = memo(function IconSkills({ className }: { className?: string }) {
   return (
     <Svg className={className}>
-      <path d="M13 2L4 14h7l-1 8 10-14h-7z" />
+      <path d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 014 16.5z"/><path d="M4 6v11m5-10h7m-7 4h7m-7 4h4"/><path d="m17 2 1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>
     </Svg>
   );
 });
