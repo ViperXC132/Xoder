@@ -6,6 +6,7 @@ import FileExplorer from './components/FileExplorer';
 import Browser from './components/Browser';
 import Skills from './components/Skills';
 import SettingsPage from './components/SettingsPage';
+import Terminal from './components/Terminal';
 import {
   IconChat,
   IconFiles,
@@ -17,6 +18,7 @@ import {
   IconCheck,
   IconSpinner,
   IconAlert,
+  IconTerminal,
 } from './components/Icons';
 import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
 import { toolLabel, type ToolCall, type ToolResult } from './lib/tools';
@@ -50,7 +52,7 @@ type ActivityItem =
   | { kind: 'error'; text: string }
   | { kind: 'user'; text: string };
 
-type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings';
+type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings' | 'terminal';
 
 const DEFAULTS: Settings = {
   key: '',
@@ -74,6 +76,7 @@ const NAV: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
   { id: 'skills', label: 'Skills', icon: <IconSkills /> },
   { id: 'settings', label: 'Settings', icon: <IconSettings /> },
+  { id: 'terminal', label: 'Terminal', icon: <IconTerminal /> },
 ];
 
 function useStored<T>(name: string, init: T) {
@@ -133,6 +136,7 @@ export default function App() {
   const [quickBusy, setQuickBusy] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [conversationWidth, setConversationWidth] = useState(264);
   const [resizingConversations, setResizingConversations] = useState(false);
@@ -213,6 +217,7 @@ export default function App() {
     setQuickMessages([]);
     setQuickInput('');
     setActiveId(null);
+    setSessionsOpen(false);
     setOpenFile(null);
     setView('chat');
   };
@@ -533,7 +538,7 @@ export default function App() {
       <TitleBar />
 
       <div className="flex-1 flex min-h-0">
-        <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
+        {(session || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
               <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
@@ -620,9 +625,9 @@ export default function App() {
           >
             {account.name.slice(0, 1).toUpperCase()}
           </div>
-        </nav>
+        </nav>}
 
-        {view === 'chat' && (
+        {view === 'chat' && (session || sessionsOpen) && (
           <>
           <aside style={{ width: conversationWidth }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12]">
             <div className="xoder-conversations-head p-4 border-b border-edge/40 space-y-3">
@@ -643,7 +648,7 @@ export default function App() {
                   }`}
                 >
                   <button
-                    onClick={() => setActiveId(s.id)}
+                    onClick={() => { setActiveId(s.id); setSessionsOpen(false); }}
                     className="flex-1 min-w-0 flex items-center gap-2 text-left truncate px-3 py-3"
                   >
                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${busy && busySessionId === s.id ? 'bg-forge animate-pulse' : s.id === activeId ? 'bg-forge' : 'bg-edge'}`}></span><span className="truncate">{s.title}</span>
@@ -682,6 +687,7 @@ export default function App() {
             <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
           )}
           {view === 'skills' && <Skills enabled={skills} onChange={setSkills} />}
+          {view === 'terminal' && <Terminal cwd={workspace} onCwdChange={setWorkspace} />}
           <div className="flex-1 min-h-0 min-w-0" style={{ display: view === 'browser' ? 'flex' : 'none' }}><Browser /></div>
 
           {view === 'files' && (
@@ -728,7 +734,14 @@ export default function App() {
           {view === 'chat' && (
             <>
               <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]">
-                <div className="min-w-0"><p className="text-sm font-semibold text-fog">{session?.title || "New conversation"}</p><p className="text-[11px] text-dim">{account.name}</p></div>
+                <div className="min-w-0 flex items-center gap-2">
+                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
+                    <span className="text-[11px] text-dim">Session /</span>
+                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
+                    <span className="text-dim text-xs">⌄</span>
+                  </button>
+                  <span className="text-[10px] text-dim">{account.name}</span>
+                </div>
                 <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
                 {busy && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
