@@ -3,10 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 type Shell = 'cmd' | 'pwsh';
 type TerminalLine = { stream: 'stdin' | 'stdout' | 'stderr' | 'system'; text: string };
 type TerminalTab = { id: string; shell: Shell; title: string; lines: TerminalLine[]; history: string[]; alive: boolean };
-interface Props { cwd: string; onCwdChange?: (cwd: string) => void; }
+interface Props { cwd: string; onCwdChange?: (cwd: string) => void; isOpen?: boolean; }
 const makeId = () => 'terminal-' + crypto.randomUUID();
 
-export default function Terminal({ cwd }: Props) {
+export default function Terminal({ cwd, isOpen = false }: Props) {
   const [tabs, setTabs] = useState<TerminalTab[]>([]);
   const [activeId, setActiveId] = useState('');
   const [input, setInput] = useState('');
@@ -15,6 +15,7 @@ export default function Terminal({ cwd }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tabsRef = useRef<TerminalTab[]>([]);
+  const startingRef = useRef(false);
   tabsRef.current = tabs;
 
   const patchTab = useCallback((id: string, patch: Partial<TerminalTab>) => {
@@ -26,11 +27,19 @@ export default function Terminal({ cwd }: Props) {
 
   const createTab = useCallback(async (shell: Shell = 'pwsh') => {
     const api = window.xoder;
-    if (!api?.startTerminal) return;
+    if (!api?.startTerminal || startingRef.current) return;
+    startingRef.current = true;
     const id = makeId();
     setStarting(true);
-    const result = await api.startTerminal(id, shell, cwd);
-    setStarting(false);
+    let result: { ok: boolean; error?: string };
+    try {
+      result = await api.startTerminal(id, shell, cwd);
+    } catch (error) {
+      result = { ok: false, error: error instanceof Error ? error.message : 'Could not start shell.' };
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
     const title = shell === 'cmd' ? 'Command Prompt' : 'PowerShell';
     const line: TerminalLine = result.ok
       ? { stream: 'system', text: 'Xoder terminal · ' + cwd }
@@ -48,9 +57,9 @@ export default function Terminal({ cwd }: Props) {
       appendLine(event.terminalId, { stream: event.stream, text: event.text });
       if (event.closed) patchTab(event.terminalId, { alive: false });
     });
-    if (!tabsRef.current.length) void createTab('pwsh');
+    if (isOpen && !tabsRef.current.length) void createTab('pwsh');
     return () => unsubscribe();
-  }, [appendLine, createTab, patchTab]);
+  }, [isOpen, appendLine, createTab, patchTab]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'auto' }); }, [tabs, activeId]);
   const active = tabs.find((tab) => tab.id === activeId) || tabs[0];

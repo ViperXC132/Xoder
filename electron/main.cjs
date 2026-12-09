@@ -7,6 +7,32 @@ const Database = require('better-sqlite3');
 const runningCommands = new Map();
 const terminalProcesses = new Map();
 
+function terminateProcess(child) {
+  if (!child || child.killed) return;
+  try {
+    if (process.platform === 'win32' && child.pid) {
+      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    } else if (child.pid) {
+      try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
+    } else {
+      child.kill();
+    }
+  } catch {
+    try { child.kill('SIGKILL'); } catch {}
+  }
+}
+
+function stopWorkspaceProcesses() {
+  for (const [id, child] of runningCommands) {
+    runningCommands.delete(id);
+    terminateProcess(child);
+  }
+  for (const [id, record] of terminalProcesses) {
+    terminalProcesses.delete(id);
+    terminateProcess(record.child);
+  }
+}
+
 let mainWindow = null;
 let browserWindow = null;
 
@@ -125,7 +151,10 @@ const hasSingleInstance = app.requestSingleInstanceLock();
 if (!hasSingleInstance) app.quit();
 app.setAppUserModelId('com.xoder.app');
 app.on('second-instance', () => {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -259,6 +288,11 @@ function createWindow() {
       }
       return { action: 'deny' };
     });
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    stopWorkspaceProcesses();
   });
 
   mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
@@ -519,6 +553,8 @@ if (hasSingleInstance) app.whenReady().then(() => {
   catch (error) { console.error('[Xoder database initialization failed]', error); }
   createWindow();
 });
-app.on('before-quit', () => { for (const [id, record] of terminalProcesses) { terminalProcesses.delete(id); try { record.child.kill(); } catch {} } });
+app.on('before-quit', stopWorkspaceProcesses);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('activate', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+});

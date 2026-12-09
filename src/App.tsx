@@ -3,12 +3,14 @@ import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import TitleBar from './components/TitleBar';
 import Browser from './components/Browser';
+import FileExplorer from './components/FileExplorer';
 import Skills from './components/Skills';
 import SettingsPage from './components/SettingsPage';
 import Terminal from './components/Terminal';
 import {
   IconChat,
   IconBrowser,
+  IconFiles,
   IconSkills,
   IconSettings,
   IconPlus,
@@ -59,7 +61,7 @@ type ActivityItem =
   | { kind: 'user'; text: string }
   | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
 
-type View = 'chat' | 'browser' | 'skills' | 'settings' | 'terminal';
+type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings' | 'terminal';
 
 const DEFAULTS: Settings = {
   key: '',
@@ -100,6 +102,7 @@ const STARTERS = [
 
 const NAV: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'chat', label: 'Chat', icon: <IconChat /> },
+  { id: 'files', label: 'Files', icon: <IconFiles /> },
   { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
   { id: 'skills', label: 'Skills', icon: <IconSkills /> },
   { id: 'settings', label: 'Settings', icon: <IconSettings /> },
@@ -389,7 +392,7 @@ export default function App() {
       'xoder.skills',
       'xoder.chats',
     ];
-    for (const k of keys) localStorage.removeItem(k);
+    try { for (const k of keys) localStorage.removeItem(k); } catch { /* Continue clearing in-memory and SQLite-backed state. */ }
     setAccount({ name: '', setupDone: false });
     setSessions([]);
     setSettings(DEFAULTS);
@@ -637,6 +640,9 @@ export default function App() {
         setCwd: setWorkspace,
         signal: ac.signal,
         onEvent,
+        approveTool: async (call) => window.confirm(
+          `Allow Xoder to perform this action?\n\n${call.name}\n${JSON.stringify(call.args, null, 2)}`
+        ),
       });
       appendAgentText('', true);
       const cleanMessages = finalMessages.map((message) => message.role === 'assistant' ? { ...message, content: message.content.replace(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/gi, (_block, raw) => { try { const choice = JSON.parse(raw); return '\n\n[Clarification question: ' + String(choice.question || 'Choose an option') + ']'; } catch { return ''; } }).replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : message);
@@ -764,7 +770,7 @@ export default function App() {
                 <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
               </div>
       <div className="flex-1 flex min-h-0">
-        {(session || activePanel !== null || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
+        <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
               <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
@@ -861,7 +867,7 @@ export default function App() {
           >
             {account.name.slice(0, 1).toUpperCase()}
           </div>
-        </nav>}
+        </nav>
 
         {view === 'chat' && sessionsOpen && (
           <>
@@ -1043,26 +1049,29 @@ export default function App() {
             className="xoder-adaptive-panel flex-col min-w-0"
             style={{
               display: activePanel ? 'flex' : 'none',
-              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'terminal' ? 'min(760px, 66vw)' : 'min(620px, 56vw)',
+              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'terminal' ? 'min(760px, 66vw)' : activePanel === 'files' ? 'min(620px, 56vw)' : 'min(620px, 56vw)',
               maxWidth: '100%',
             }}
           >
             <div className="h-12 shrink-0 flex items-center justify-between px-4 border-b border-edge/60 bg-[#111217]">
-              <span className="text-sm font-semibold">{activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
+              <span className="text-sm font-semibold">{activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'files' ? 'Files' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
               <button type="button" onClick={() => setActivePanel(null)} aria-label="Close panel" title="Close panel" className="w-8 h-8 rounded-lg text-dim hover:text-fog hover:bg-edge/60">×</button>
             </div>
             <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
+              <div className="h-full min-h-0" style={{ display: activePanel === 'files' ? 'block' : 'none' }}>
+                <FileExplorer rootPath={workspace} onPathChange={setWorkspace} />
+              </div>
               <div className="h-full" style={{ display: activePanel === 'settings' ? 'block' : 'none' }}>
                 <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
               </div>
               <div className="h-full" style={{ display: activePanel === 'skills' ? 'block' : 'none' }}>
                 <Skills enabled={skills} onChange={setSkills} />
               </div>
-              <div className="h-full min-h-0" style={{ display: activePanel === 'browser' ? 'flex' : 'none' }}>
+              {activePanel === 'browser' && <div className="h-full min-h-0 flex">
                 <Browser />
-              </div>
+              </div>}
               <div className="h-full min-h-0" style={{ display: activePanel === 'terminal' ? 'block' : 'none' }}>
-                <Terminal cwd={workspace} onCwdChange={setWorkspace} />
+                <Terminal cwd={workspace} onCwdChange={setWorkspace} isOpen={activePanel === 'terminal'} />
               </div>
             </div>
           </aside>

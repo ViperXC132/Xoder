@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type BrowserTab = { id: string; url: string; title: string };
+type BrowserTab = { id: string; url: string; title: string; initialUrl?: string };
 type WebviewElement = HTMLElement & {
   loadURL?: (url: string) => void;
   getURL?: () => string;
@@ -28,28 +28,54 @@ function normalizeUrl(raw: string) {
   return 'https://' + value;
 }
 
-function readTabs(): BrowserTab[] {
+function safeTabUrl(raw: string): string {
+  const normalized = normalizeUrl(raw);
+  return normalized.startsWith('http://') || normalized.startsWith('https://') || normalized === 'about:blank' ? normalized : START_URL;
+}
+
+function readStorage(key: string): string | null {
+  try { return localStorage.getItem(key); }
+  catch { return null; }
+}
+
+function writeStorage(key: string, value: string): void {
+  try { localStorage.setItem(key, value); }
+  catch { /* The browser remains usable for this session without persistence. */ }
+}
+
+function readBrowserState() {
   const fallback = (): BrowserTab[] => [{ id: crypto.randomUUID(), url: START_URL, title: 'New tab' }];
+  let tabs = fallback();
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const parsed: unknown = JSON.parse(readStorage(STORAGE_KEY) || '[]');
     if (Array.isArray(parsed)) {
       const valid = parsed
-        .filter((tab): tab is BrowserTab => !!tab && typeof tab.id === 'string' && typeof tab.url === 'string')
+        .filter((tab): tab is BrowserTab => !!tab && typeof tab.id === 'string' && !!tab.id && typeof tab.url === 'string')
         .slice(0, 8)
-        .map((tab) => tab.url === 'about:blank' && (!tab.title || tab.title === 'New tab') ? { ...tab, url: START_URL, title: 'New tab' } : tab);
-      if (valid.length) return valid;
+        .map((tab) => ({
+          id: tab.id,
+          url: safeTabUrl(tab.url),
+          title: typeof tab.title === 'string' && tab.title.trim() ? tab.title : 'New tab',
+          initialUrl: safeTabUrl(tab.url),
+        }));
+      if (valid.length) tabs = valid;
     }
   } catch { /* Recover from malformed or unavailable browser storage. */ }
-  return fallback();
+  const savedActive = readStorage(ACTIVE_KEY);
+  const activeId = tabs.some((tab) => tab.id === savedActive) ? savedActive! : tabs[0].id;
+  const active = tabs.find((tab) => tab.id === activeId) || tabs[0];
+  return { tabs, activeId, address: active.url, loadedTabIds: [activeId] };
 }
 
 export default function Browser() {
-  const [tabs, setTabs] = useState<BrowserTab[]>(readTabs);
-  const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_KEY) || '');
-  const [address, setAddress] = useState(() => readTabs()[0]?.url || START_URL);
-  const [loadedTabIds, setLoadedTabIds] = useState<string[]>(() => { const initial = readTabs(); const saved = localStorage.getItem(ACTIVE_KEY); return [initial.find((tab) => tab.id === saved)?.id || initial[0].id]; });
+  const [initialState] = useState(readBrowserState);
+  const [tabs, setTabs] = useState<BrowserTab[]>(initialState.tabs);
+  const [activeId, setActiveId] = useState(initialState.activeId);
+  const [address, setAddress] = useState(initialState.address);
+  const [loadedTabIds, setLoadedTabIds] = useState<string[]>(initialState.loadedTabIds);
   const [navState, setNavState] = useState<Record<string, { back: boolean; forward: boolean; loading: boolean }>>({});
   const refs = useRef(new Map<string, WebviewElement>());
+  const refCallbacks = useRef(new Map<string, (node: HTMLElement | null) => void>());
   const cleanups = useRef(new Map<string, () => void>());
   const tabsRef = useRef(tabs);
   const activeIdRef = useRef(activeId);
@@ -62,11 +88,10 @@ export default function Browser() {
     if (!tabs.some((tab) => tab.id === activeId) && tabs[0]) setActiveId(tabs[0].id);
   }, [tabs, activeId]);
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs)); }
-    catch { /* Keep the in-memory browser usable if storage is unavailable. */ }
+    writeStorage(STORAGE_KEY, JSON.stringify(tabs));
     tabsRef.current = tabs;
   }, [tabs]);
-  useEffect(() => { if (active) { localStorage.setItem(ACTIVE_KEY, active.id); setAddress(active.url); } }, [active?.id]);
+  useEffect(() => { if (active) { writeStorage(ACTIVE_KEY, active.id); setAddress(active.url); } }, [active?.id]);
   useEffect(() => {
     if (!active) return;
     const webview = refs.current.get(active.id);
@@ -79,10 +104,11 @@ export default function Browser() {
     setTabs((all) => all.map((tab) => tab.id === id ? { ...tab, ...patch } : tab));
   }, []);
 
-  const selectTab = (id: string) => { setActiveId(id); setLoadedTabIds((ids) => ids.includes(id) ? ids : [...ids, id]); };
+  const selectTab = (id: string) => { activeIdRef.current = id; setActiveId(id); setLoadedTabIds((ids) => ids.includes(id) ? ids : [...ids, id]); };
 
   const addTab = useCallback((url = START_URL) => {
-    const tab = { id: crypto.randomUUID(), url, title: url === START_URL || url === 'about:blank' ? 'New tab' : 'Loading…' };
+    const safeUrl = safeTabUrl(url);
+    const tab = { id: crypto.randomUUID(), url: safeUrl, initialUrl: safeUrl, title: safeUrl === START_URL || safeUrl === 'about:blank' ? 'New tab' : 'Loading…' };
     const next = [...tabsRef.current];
     if (next.length >= 8) {
       const evictIndex = next.findIndex((item) => item.id !== activeIdRef.current);
@@ -90,14 +116,16 @@ export default function Browser() {
       cleanups.current.get(evicted.id)?.();
       cleanups.current.delete(evicted.id);
       refs.current.delete(evicted.id);
+      refCallbacks.current.delete(evicted.id);
       setLoadedTabIds((ids) => ids.filter((id) => id !== evicted.id));
     }
     next.push(tab);
     tabsRef.current = next;
     setTabs(next);
+    activeIdRef.current = tab.id;
     setActiveId(tab.id);
     setLoadedTabIds((ids) => [...new Set([...ids, tab.id])]);
-    setAddress(url);
+    setAddress(safeUrl);
   }, []);
   useEffect(() => window.xoder?.onBrowserNewTab((url) => addTab(url)), [addTab]);
 
@@ -108,8 +136,10 @@ export default function Browser() {
       cleanups.current.get(id)?.();
       cleanups.current.delete(id);
       refs.current.delete(id);
+      refCallbacks.current.delete(id);
       tabsRef.current = [replacement];
       setTabs([replacement]);
+      activeIdRef.current = replacement.id;
       setActiveId(replacement.id);
       setLoadedTabIds((ids) => [...ids.filter((tabId) => tabId !== id), replacement.id]);
       return;
@@ -120,9 +150,10 @@ export default function Browser() {
     setTabs(next);
     cleanups.current.get(id)?.();
     cleanups.current.delete(id);
-    if (activeId === id) selectTab(next[Math.max(0, index - 1)].id);
+    if (activeIdRef.current === id) selectTab(next[Math.max(0, index - 1)].id);
     setLoadedTabIds((ids) => ids.filter((tabId) => tabId !== id));
     refs.current.delete(id);
+    refCallbacks.current.delete(id);
   };
 
   const navigate = (raw: string) => {
@@ -138,7 +169,7 @@ export default function Browser() {
     }
   };
 
-  const attachWebview = (id: string, element: HTMLElement | null): void => {
+  const attachWebview = useCallback((id: string, element: HTMLElement | null): void => {
     if (!element) {
       cleanups.current.get(id)?.();
       cleanups.current.delete(id);
@@ -153,6 +184,10 @@ export default function Browser() {
       const current = refs.current.get(id);
       setNavState((state) => ({ ...state, [id]: { back: !!current?.canGoBack?.(), forward: !!current?.canGoForward?.(), loading: false } }));
     };
+    const onWillNavigate = ((event: Event) => {
+      const targetUrl = (event as Event & { url?: string }).url || '';
+      if (!(targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) && targetUrl !== 'about:blank') event.preventDefault();
+    }) as EventListener;
     const onNavigate = ((event: Event) => {
       const detail = event as Event & { url?: string };
       const url = detail.url || webview.getURL?.() || '';
@@ -170,6 +205,7 @@ export default function Browser() {
       if (popup.url) { event.preventDefault(); addTab(popup.url); }
     }) as EventListener;
     const onDomReady = (() => updateNav()) as EventListener;
+    webview.addEventListener('will-navigate', onWillNavigate);
     webview.addEventListener('did-navigate', onNavigate);
     webview.addEventListener('did-navigate-in-page', onNavigate);
     webview.addEventListener('did-start-loading', onStart);
@@ -178,6 +214,7 @@ export default function Browser() {
     webview.addEventListener('new-window', onPopup);
     webview.addEventListener('dom-ready', onDomReady);
     cleanups.current.set(id, () => {
+      webview.removeEventListener('will-navigate', onWillNavigate);
       webview.removeEventListener('did-navigate', onNavigate);
       webview.removeEventListener('did-navigate-in-page', onNavigate);
       webview.removeEventListener('did-start-loading', onStart);
@@ -186,6 +223,15 @@ export default function Browser() {
       webview.removeEventListener('new-window', onPopup);
       webview.removeEventListener('dom-ready', onDomReady);
     });
+  }, [addTab, patchTab]);
+
+  const webviewRefFor = (id: string) => {
+    let callback = refCallbacks.current.get(id);
+    if (!callback) {
+      callback = (node) => attachWebview(id, node);
+      refCallbacks.current.set(id, callback);
+    }
+    return callback;
   };
 
   const isElectron = typeof window !== 'undefined' && !!window.xoder?.isElectron;
@@ -215,9 +261,9 @@ export default function Browser() {
         {tabs.filter((tab) => loadedTabIds.includes(tab.id)).map((tab) => (
           <webview
             key={tab.id}
-            ref={(node) => attachWebview(tab.id, node as unknown as HTMLElement | null)}
+            ref={webviewRefFor(tab.id)}
             data-tab-id={tab.id}
-            src={tab.url}
+            src={tab.initialUrl || tab.url}
             partition="persist:xoder-browser"
             className="absolute inset-0 w-full h-full min-w-0 min-h-0"
             style={{ display: tab.id === activeId ? 'flex' : 'none', border: 0 }}

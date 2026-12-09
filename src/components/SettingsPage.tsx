@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 
 interface Settings { key: string; base: string; models: string; autoApprove: boolean; maxToolRounds: number; shell: 'cmd' | 'pwsh'; }
@@ -20,6 +20,9 @@ const PROVIDERS = [
 ];
 export default function SettingsPage({ settings, onChange, onResetAll }: Props) {
   const [provider, setProvider] = useState(() => PROVIDERS.find((p) => p.base && p.base === settings.base)?.id || 'custom');
+  useEffect(() => {
+    setProvider(PROVIDERS.find((p) => p.base && p.base === settings.base)?.id || 'custom');
+  }, [settings.base]);
   const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
   const chooseProvider = (id: string) => {
     setProvider(id);
@@ -50,7 +53,7 @@ export default function SettingsPage({ settings, onChange, onResetAll }: Props) 
       <section className="rounded-2xl border border-edge bg-panel/50 p-5 space-y-4">
         <h2 className="font-semibold">Agent behaviour</h2>
         <div className="flex items-center justify-between"><div><p className="text-sm">Auto-approve tools</p><p className="text-xs text-dim">Run file and shell tools without asking.</p></div><button role="switch" aria-checked={settings.autoApprove} onClick={()=>set({autoApprove:!settings.autoApprove})} className={`relative w-11 h-6 rounded-full transition ${settings.autoApprove?'bg-forge':'bg-edge'}`}><span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition ${settings.autoApprove?'translate-x-5':''}`}/></button></div>
-        <label className="block space-y-1.5"><span className="text-xs text-dim">Maximum tool rounds</span><input type="number" min={1} max={40} value={settings.maxToolRounds} onChange={(e)=>set({maxToolRounds:Number(e.target.value)||15})} className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"/></label>
+        <label className="block space-y-1.5"><span className="text-xs text-dim">Maximum tool rounds</span><input type="number" min={1} max={40} value={settings.maxToolRounds} onChange={(e)=>set({maxToolRounds:Math.min(40,Math.max(1,Math.floor(Number(e.target.value)||15)))})} className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"/></label>
         <label className="block space-y-1.5"><span className="text-xs text-dim">Default shell</span><select value={settings.shell} onChange={(e)=>set({shell:e.target.value as 'cmd'|'pwsh'})} className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"><option value="cmd">Command Prompt</option><option value="pwsh">PowerShell</option></select></label>
       </section>
       <section className="xoder-settings-card xoder-danger-card rounded-2xl border border-red-500/20 bg-red-500/[.03] p-5 space-y-3"><h2 className="font-semibold">Reset local data</h2><p className="text-sm text-dim">Permanently clear account, sessions, settings and custom skills from this device.</p><button onClick={handleReset} className="rounded-xl border border-red-500/40 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10">Reset all data</button></section>

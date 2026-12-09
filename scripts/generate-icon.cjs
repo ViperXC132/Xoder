@@ -15,9 +15,9 @@ for (let y = 0; y < size; y++) {
     const dx = x - size / 2, dy = y - size / 2;
     const stroke = Math.abs(Math.abs(dx) - Math.abs(dy)) < 17 && Math.abs(dx) < 82 && Math.abs(dy) < 82;
     const bright = stroke || (Math.abs(dx) < 13 && Math.abs(dy) < 13);
-    pixels[i] = bright ? 246 : 22;
-    pixels[i + 1] = bright ? 247 : 23;
-    pixels[i + 2] = bright ? 250 : 26;
+    pixels[i] = bright ? 244 : 13;
+    pixels[i + 1] = bright ? 174 : 14;
+    pixels[i + 2] = bright ? 83 : 20;
     pixels[i + 3] = 255;
   }
 }
@@ -58,4 +58,4 @@ header.writeUInt32LE(header.length, 18);
 const out = path.join(__dirname, '..', 'build', 'icon.ico');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, Buffer.concat([header, image]));
-console.log('Generated monochrome Windows icon:', out);
+console.log('Generated orange-accent Windows icon:', out);

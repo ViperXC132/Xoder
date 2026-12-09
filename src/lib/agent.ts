@@ -93,7 +93,10 @@ export async function streamText(
       ...(s.reasoning ? { reasoning: { effort: s.reasoning } } : {}),
     }),
   });
-  if (!res.ok || !res.body) throw new Error(`API ${res.status}`);
+  if (!res.ok || !res.body) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`API ${res.status}: ${detail.slice(0, 300)}`);
+  }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = '';
@@ -119,6 +122,7 @@ export async function streamText(
     buf = lines.pop() ?? '';
     for (const line of lines) consumeLine(line);
   }
+  buf += dec.decode();
   if (buf.trim()) consumeLine(buf);
   return full;
 }
@@ -166,7 +170,7 @@ export async function runAgent(opts: {
   ];
 
   let rounds = 0;
-  const maxRounds = settings.maxToolRounds || 15;
+  const maxRounds = Math.min(40, Math.max(1, Math.floor(Number(settings.maxToolRounds) || 15)));
 
   while (rounds < maxRounds) {
     if (signal.aborted) break;
@@ -241,7 +245,7 @@ export async function runAgent(opts: {
     messages.push({
       role: 'assistant',
       content: response.content || '',
-      tool_calls: response.tool_calls || toolCalls.map((c) => ({
+      tool_calls: toolCalls.map((c) => ({
         id: c.id,
         type: 'function',
         function: { name: c.name, arguments: JSON.stringify(c.args) },
@@ -257,7 +261,7 @@ export async function runAgent(opts: {
       const isReadOnly = (call: ToolCall) =>
         call.name === 'list_dir' || call.name === 'read_file' || call.name === 'get_cwd';
 
-      if (isReadOnly(first)) {
+      if (isReadOnly(first) && settings.autoApprove) {
         const batch: ToolCall[] = [];
         while (toolIndex < toolCalls.length && batch.length < 4 && isReadOnly(toolCalls[toolIndex])) {
           batch.push(toolCalls[toolIndex++]);
@@ -284,8 +288,8 @@ export async function runAgent(opts: {
         continue;
       }
 
-      if (!settings.autoApprove && approveTool) {
-        const ok = await approveTool(call);
+      if (!settings.autoApprove) {
+        const ok = approveTool ? await approveTool(call) : false;
         if (!ok) {
           const denied: ToolResult = { id: call.id, name: call.name, ok: false, output: 'User denied this tool call.' };
           onEvent({ type: 'tool_end', tool: call, result: denied });

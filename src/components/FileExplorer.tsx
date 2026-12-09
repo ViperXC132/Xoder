@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 type Entry = {
@@ -24,21 +24,33 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState<'file' | 'folder' | null>(null);
   const [newName, setNewName] = useState('');
+  const [editingPath, setEditingPath] = useState<string | null>(null);
+  const [editingContent, setEditingContent] = useState('');
+  const [savedContent, setSavedContent] = useState('');
+  const [saving, setSaving] = useState(false);
+  const refreshSequence = useRef(0);
 
   const isElectron = !!window.xoder?.isElectron;
 
   const refresh = useCallback(async (path = cwd) => {
     if (!isElectron || !window.xoder) return;
+    const requestId = ++refreshSequence.current;
     setLoading(true);
     setError('');
-    const res = await window.xoder.listDir(path);
-    setLoading(false);
-    if (res.ok && res.items) {
-      setItems(res.items);
-      setCwd(path);
-      onPathChange?.(path);
-    } else {
-      setError(res.error || 'Failed to list directory');
+    try {
+      const res = await window.xoder.listDir(path);
+      if (requestId !== refreshSequence.current) return;
+      if (res.ok && res.items) {
+        setItems(res.items);
+        setCwd(path);
+        onPathChange?.(path);
+      } else {
+        setError(res.error || 'Failed to list directory');
+      }
+    } catch (err) {
+      if (requestId === refreshSequence.current) setError(err instanceof Error ? err.message : 'Failed to list directory');
+    } finally {
+      if (requestId === refreshSequence.current) setLoading(false);
     }
   }, [cwd, isElectron, onPathChange]);
 
@@ -47,32 +59,72 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
   }, [rootPath]);
 
   const goUp = () => {
-    const parent = cwd.replace(/[/\\][^/\\]+$/, '') || cwd;
-    if (parent !== cwd) refresh(parent);
+    const separator = cwd.includes('\\') ? '\\' : '/';
+    const normalized = cwd.replace(/[\\/]+$/, '');
+    if (!normalized) return;
+    const index = normalized.lastIndexOf(separator);
+    let parent = index < 0 ? normalized : index === 0 ? separator : normalized.slice(0, index);
+    if (/^[a-zA-Z]:$/.test(parent)) parent += '\\';
+    if (parent && parent !== cwd) refresh(parent);
   };
 
   const openEntry = async (entry: Entry) => {
-    if (entry.isDirectory) {
-      refresh(entry.path);
-    } else if (entry.isFile && onOpenFile && window.xoder) {
-      const res = await window.xoder.readFile(entry.path);
-      if (res.ok && res.content !== undefined) onOpenFile(entry.path, res.content);
-    }
     setSelected(entry.path);
+    if (entry.isDirectory) {
+      setEditingPath(null);
+      refresh(entry.path);
+    } else if (entry.isFile && window.xoder) {
+      try {
+        const res = await window.xoder.readFile(entry.path);
+        if (!res.ok || res.content === undefined) {
+          setError(res.error || 'Could not open file');
+          return;
+        }
+        setEditingPath(entry.path);
+        setEditingContent(res.content);
+        setSavedContent(res.content);
+        onOpenFile?.(entry.path, res.content);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not open file');
+      }
+    }
+  };
+
+  const saveFile = async () => {
+    if (!editingPath || !window.xoder || saving) return;
+    setSaving(true);
+    try {
+      const result = await window.xoder.writeFile(editingPath, editingContent);
+      if (!result.ok) setError(result.error || 'Could not save file');
+      else setSavedContent(editingContent);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save file');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCreate = async () => {
-    if (!newName.trim() || !window.xoder) return;
-    const full = cwd.replace(/[/\\]$/, '') + (cwd.includes('\\') ? '\\' : '/') + newName.trim();
-    const res = creating === 'folder'
-      ? await window.xoder.createFolder(full)
-      : await window.xoder.createFile(full);
-    if (res.ok) {
-      setCreating(null);
-      setNewName('');
-      refresh();
-    } else {
-      setError(res.error || 'Create failed');
+    if (!window.xoder) return;
+    const cleanName = newName.trim();
+    if (!cleanName || cleanName === '.' || cleanName === '..' || cleanName.includes('/') || cleanName.includes('\\') || /[<>:"|?*\0]/.test(cleanName)) {
+      setError('Enter a valid file or folder name without path separators.');
+      return;
+    }
+    try {
+      const full = cwd.replace(/[/\\]$/, '') + (cwd.includes('\\') ? '\\' : '/') + cleanName;
+      const res = creating === 'folder'
+        ? await window.xoder.createFolder(full)
+        : await window.xoder.createFile(full);
+      if (res.ok) {
+        setCreating(null);
+        setNewName('');
+        refresh();
+      } else {
+        setError(res.error || 'Create failed');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Create failed');
     }
   };
 
@@ -158,7 +210,21 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
       </AnimatePresence>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto">
+      {editingPath ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+          {error && <div role="alert" className="px-3 py-1.5 text-xs text-red-400 border-b border-edge/40">{error}</div>}
+          <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40">
+            <span className="flex-1 min-w-0 truncate text-xs font-mono text-dim" title={editingPath}>{editingPath}</span>
+            <button onClick={() => void saveFile()} disabled={saving || editingContent === savedContent} className="px-3 py-1.5 rounded-md bg-forge text-ink text-xs font-semibold disabled:opacity-40">{saving ? 'Saving…' : 'Save'}</button>
+            <button onClick={() => {
+              if (editingContent !== savedContent && !confirm('Discard unsaved changes?')) return;
+              setEditingPath(null);
+            }} className="px-2 py-1.5 rounded-md text-xs text-dim hover:text-fog">Close</button>
+          </div>
+          <textarea value={editingContent} onChange={(event) => setEditingContent(event.target.value)} spellCheck={false} className="flex-1 min-h-0 w-full resize-none bg-[#090a0e] p-3 font-mono text-xs leading-relaxed text-fog outline-none" aria-label="File contents" />
+          {editingContent !== savedContent && <div className="px-3 py-1.5 text-[10px] text-forge border-t border-edge/40">Unsaved changes</div>}
+        </div>
+      ) : <div className="flex-1 overflow-y-auto">
         {loading && <div className="p-3 text-dim text-xs">Loading…</div>}
         {error && <div className="p-2 text-xs text-red-400">{error}</div>}
         <AnimatePresence mode="popLayout">
@@ -170,7 +236,6 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0 }}
               onClick={() => openEntry(item)}
-              onDoubleClick={() => openEntry(item)}
               className={`w-full flex items-center gap-2 px-2 py-1.5 text-left hover:bg-edge/70 transition-colors ${
                 selected === item.path ? 'bg-edge text-forge' : ''
               }`}
@@ -183,7 +248,7 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
         {!loading && items.length === 0 && (
           <div className="p-4 text-center text-dim text-xs">Empty folder</div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
