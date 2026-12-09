@@ -392,6 +392,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + settings.key },
         body: JSON.stringify({
           model: currentModel, stream: false,
+          reasoning: { effort: ({ Ultimate: 'xhigh', High: 'high', Medium: 'medium', Balanced: 'low', Low: 'minimal' } as const)[reasoning] },
           messages: [
             { role: 'system', content: 'You are Xoder Quick Assistant, a separate general-purpose chat companion. You have NO tools, filesystem access, browser access, terminal access, or ability to control the main agent. Answer everyday questions normally. If asked what the main agent is doing, use only this optional live activity context and be transparent if it is empty: ' + (liveActivity || 'No main task is currently running.') },
             ...next.map((m) => ({ role: m.role, content: m.content })),
@@ -531,6 +532,7 @@ export default function App() {
           maxToolRounds: settings.maxToolRounds,
           shell: settings.shell,
           mode,
+          reasoning: ({ Ultimate: 'xhigh', High: 'high', Medium: 'medium', Balanced: 'low', Low: 'minimal' } as const)[reasoning],
         },
         userMessage: attachments.length ? [
           { type: 'text', text: q + skillHint + '\n\nAttached files are included below. Use their contents as context.' },
@@ -859,6 +861,11 @@ export default function App() {
                           {modelMenuOpen && <div className="absolute bottom-full left-0 z-40 mb-2 max-h-64 w-72 overflow-y-auto rounded-xl border border-edge bg-[#15171c] p-1 shadow-2xl">{models.map((item) => <button key={item} type="button" onClick={() => { setModel(item); setModelMenuOpen(false); }} className={'block w-full rounded-lg px-3 py-2 text-left text-xs ' + (currentModel === item ? 'bg-[#292c34] text-white' : 'text-dim hover:bg-[#22252c] hover:text-white')}>{item}</button>)}</div>}
                         </div>
                       </>}
+                      <span className="text-[10px] text-dim uppercase tracking-wider ml-2">Reasoning</span>
+                      <div className="relative">
+                        <button type="button" aria-expanded={reasoningMenuOpen} onClick={() => { setReasoningMenuOpen((open) => !open); setModeMenuOpen(false); setModelMenuOpen(false); }} className="rounded-lg border border-edge bg-[#17191e] px-3 py-1.5 text-xs text-fog hover:bg-[#22252c]">{reasoning} <span className="ml-2 text-dim">⌄</span></button>
+                        {reasoningMenuOpen && <div className="absolute bottom-full left-0 z-40 mb-2 w-48 rounded-xl border border-edge bg-[#15171c] p-1 shadow-2xl">{(['Ultimate','High','Medium','Balanced','Low'] as const).map((level) => <button key={level} type="button" onClick={() => { setSettings((current) => ({ ...current, reasoning: level })); setReasoningMenuOpen(false); }} className={'block w-full rounded-lg px-3 py-2 text-left text-xs ' + (reasoning === level ? 'bg-[#292c34] text-white' : 'text-dim hover:bg-[#22252c] hover:text-white')}><span className="block">{level}</span><span className="block text-[10px] text-dim">{level === 'Ultimate' ? 'Maximum reasoning effort' : level === 'High' ? 'Deep reasoning' : level === 'Medium' ? 'More deliberate' : level === 'Balanced' ? 'Everyday balance' : 'Fastest responses'}</span></button>)}</div>}
+                      </div>
                     </div>
                   )}
                   <div className="relative">
