@@ -34,7 +34,7 @@ type Settings = {
 };
 
 type Account = { name: string; setupDone: boolean };
-type Skill = { id: string; name: string; description: string; instruction: string };
+type Skill = { id: string; name: string; description: string; instruction: string; enabled?: boolean };
 const DEFAULT_SKILLS: Skill[] = [
   { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked to create a skill, design a reusable playbook with a concise name, description and detailed instruction. At the end of your final response, emit exactly one machine-readable block in this format: <xoder-skill>{\"name\":\"Skill Name\",\"description\":\"Short description\",\"instruction\":\"Full reusable instructions\"}</xoder-skill>. The app automatically saves valid blocks as custom skills. Do not emit this block unless you have actually created a useful skill.' },
   { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding and computer tasks clearly.', instruction: 'Prefer simple, reliable solutions. Explain briefly, inspect before editing, and verify changes.' },
@@ -201,6 +201,7 @@ export default function App() {
   const slashMatch = input.match(/^\/([^\s]*)$/);
   const slashQuery = slashMatch?.[1]?.toLowerCase() ?? null;
   const slashSuggestions = slashQuery === null ? [] : skills
+    .filter((skill) => skill.enabled !== false)
     .filter((skill) => !slashQuery || skill.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, '')));
   const skillCommand = (name: string) => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -425,7 +426,7 @@ export default function App() {
     const slash = q.match(/^\/([a-zA-Z0-9_-]+)(?:\s+|$)/);
     if (slash) {
       const wanted = slash[1].toLowerCase().replace(/[^a-z0-9]/g, '');
-      selectedSkill = skills.find((skill) => skill.name.toLowerCase().replace(/[^a-z0-9]/g, '') === wanted);
+      selectedSkill = skills.find((skill) => skill.enabled !== false && skill.name.toLowerCase().replace(/[^a-z0-9]/g, '') === wanted);
       if (!selectedSkill) {
         alert('Skill /' + slash[1] + ' was not found. Check the Skills page.');
         return;
@@ -620,7 +621,7 @@ export default function App() {
         try {
           const created = JSON.parse(skillBlock[1]) as { name?: string; description?: string; instruction?: string };
           if (created.name && created.instruction && !skills.some((s) => s.name.toLowerCase() === created.name!.toLowerCase())) {
-            setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: created.name!, description: created.description || 'Created by Skill Creator', instruction: created.instruction! }]);
+            setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: created.name!, description: created.description || 'Created by Skill Creator', instruction: created.instruction!, enabled: true }]);
           }
         } catch { /* Invalid skill definitions are ignored. */ }
         patchSession(sid, (s) => ({ ...s, messages: cleanMessages, activity: s.activity.map((item) => item.kind === 'text' ? { ...item, text: item.text.replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : item).filter((item) => item.kind !== 'text' || item.text) }));
