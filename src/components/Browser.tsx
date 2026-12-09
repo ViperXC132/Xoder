@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-type BrowserTab = { id: string; url: string; title: string };
+type BrowserTab = { id: string; url: string; title: string; initialUrl?: string };
 type WebviewElement = HTMLElement & {
   loadURL?: (url: string) => void;
   getURL?: () => string;
@@ -51,6 +51,7 @@ function readBrowserState() {
           id: tab.id,
           url: tab.url === 'about:blank' && (!tab.title || tab.title === 'New tab') ? START_URL : tab.url,
           title: typeof tab.title === 'string' && tab.title.trim() ? tab.title : 'New tab',
+          initialUrl: typeof tab.initialUrl === 'string' ? tab.initialUrl : (tab.url === 'about:blank' ? START_URL : tab.url),
         }));
       if (valid.length) tabs = valid;
     }
@@ -101,7 +102,7 @@ export default function Browser() {
   const selectTab = (id: string) => { activeIdRef.current = id; setActiveId(id); setLoadedTabIds((ids) => ids.includes(id) ? ids : [...ids, id]); };
 
   const addTab = useCallback((url = START_URL) => {
-    const tab = { id: crypto.randomUUID(), url, title: url === START_URL || url === 'about:blank' ? 'New tab' : 'Loading…' };
+    const tab = { id: crypto.randomUUID(), url, initialUrl: url === 'about:blank' ? START_URL : url, title: url === START_URL || url === 'about:blank' ? 'New tab' : 'Loading…' };
     const next = [...tabsRef.current];
     if (next.length >= 8) {
       const evictIndex = next.findIndex((item) => item.id !== activeIdRef.current);
@@ -250,7 +251,7 @@ export default function Browser() {
             key={tab.id}
             ref={webviewRefFor(tab.id)}
             data-tab-id={tab.id}
-            src={tab.url}
+            src={tab.initialUrl || tab.url}
             partition="persist:xoder-browser"
             className="absolute inset-0 w-full h-full min-w-0 min-h-0"
             style={{ display: tab.id === activeId ? 'flex' : 'none', border: 0 }}
