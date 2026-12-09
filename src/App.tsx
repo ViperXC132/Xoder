@@ -128,6 +128,12 @@ export default function App() {
   const currentModel = models.includes(model) ? model : models[0] ?? '';
   const session = sessions.find((s) => s.id === activeId) ?? null;
   const activity = session?.activity ?? [];
+  const slashMatch = input.match(/^\/([^\s]*)$/);
+  const slashQuery = slashMatch?.[1]?.toLowerCase() ?? null;
+  const slashSuggestions = slashQuery === null ? [] : skills
+    .filter((skill) => skill.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, '')))
+    .slice(0, 6);
+  const skillCommand = (name: string) => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   useEffect(() => {
     const api = window.xoder;
@@ -333,7 +339,7 @@ export default function App() {
     const ac = new AbortController();
     abortRef.current = ac;
 
-    const skillsToApply = selectedSkill ? [selectedSkill] : skills;
+    const skillsToApply = selectedSkill ? [selectedSkill] : [];
     const skillHint = skillsToApply.length ? '\n\nApply these skills where relevant:\n' + skillsToApply.map((s) => '## ' + s.name + '\n' + s.description + '\n' + s.instruction).join('\n\n') : '';
 
     const onEvent = (e: AgentEvent) => {
@@ -739,7 +745,24 @@ export default function App() {
                       </select>
                     </div>
                   )}
-                  <div className="flex gap-3 items-end">
+                  <div className="relative">
+                    {slashQuery !== null && slashSuggestions.length > 0 && (
+                      <div className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border border-edge bg-[#171720] shadow-2xl">
+                        <div className="px-3 py-2 border-b border-edge/70 text-[10px] uppercase tracking-wider text-dim">Apply a skill to this message</div>
+                        {slashSuggestions.map((skill) => (
+                          <button
+                            key={skill.id}
+                            type="button"
+                            onClick={() => setInput('/' + skillCommand(skill.name) + ' ')}
+                            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-forge/10 transition"
+                          >
+                            <span className="min-w-0"><span className="block text-sm font-medium text-fog">{skill.name}</span><span className="block text-[11px] text-dim truncate">{skill.description}</span></span>
+                            <code className="shrink-0 text-[11px] text-forge">/{skillCommand(skill.name)}</code>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex gap-3 items-end">
                   <textarea
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
