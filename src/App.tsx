@@ -626,7 +626,7 @@ export default function App() {
             <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
           )}
           {view === 'skills' && <Skills enabled={skills} onChange={setSkills} />}
-          {view === 'browser' && <Browser />}
+          <div className="flex-1 min-h-0 min-w-0" style={{ display: view === 'browser' ? 'flex' : 'none' }}><Browser /></div>
 
           {view === 'files' && (
             <div className="h-full flex">
