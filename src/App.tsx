@@ -44,6 +44,11 @@ type Session = {
   title: string;
   messages: AgentMessage[];
   activity: ActivityItem[];
+  pinned?: boolean;
+  archived?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
+  workspacePath?: string;
 };
 
 type ActivityItem =
@@ -82,8 +87,19 @@ const NAV: { id: View; label: string; icon: ReactNode }[] = [
 function useStored<T>(name: string, init: T) {
   const [v, setV] = useState<T>(() => {
     try {
-      const stored = localStorage.getItem(name);
-      return stored ? (JSON.parse(stored) as T) : init;
+      const legacyKeys: Record<string, string[]> = {
+        'xoder.sessions.v3': ['xoder.sessions.v2', 'xoder.sessions', 'xoder.chats'],
+        'xoder.settings.v3': ['xoder.settings.v2', 'xoder.settings'],
+        'xoder.skills.v2': ['xoder.skills'],
+      };
+      for (const key of [name, ...(legacyKeys[name] || [])]) {
+        const stored = localStorage.getItem(key);
+        if (!stored) continue;
+        const parsed = JSON.parse(stored);
+        if ((name.includes('sessions') || name.includes('skills')) && !Array.isArray(parsed)) continue;
+        return parsed as T;
+      }
+      return init;
     } catch {
       return init;
     }
@@ -137,6 +153,8 @@ export default function App() {
   const [plusOpen, setPlusOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [activePanel, setActivePanel] = useState<Exclude<View, 'chat'> | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [conversationWidth, setConversationWidth] = useState(264);
   const [resizingConversations, setResizingConversations] = useState(false);
@@ -201,7 +219,7 @@ export default function App() {
 
   const patchSession = useCallback(
     (id: string, fn: (s: Session) => Session) => {
-      setSessions((all) => all.map((s) => (s.id === id ? fn(s) : s)));
+      setSessions((all) => all.map((s) => (s.id === id ? { ...fn(s), updatedAt: Date.now() } : s)));
     },
     [setSessions]
   );
@@ -212,13 +230,14 @@ export default function App() {
       if (activeId) patchSession(activeId, (s) => ({ ...s, activity: [...s.activity, { kind: 'text', text: '**Quick assistant chat**\n\n' + transcript }] }));
       else {
         const quickSessionId = crypto.randomUUID();
-        setSessions((all) => [{ id: quickSessionId, title: 'Quick assistant chat', messages: [], activity: [{ kind: 'text', text: transcript }] }, ...all]);
+        setSessions((all) => [{ id: quickSessionId, title: 'Quick assistant chat', messages: [], activity: [{ kind: 'text', text: transcript }], createdAt: Date.now(), updatedAt: Date.now(), workspacePath: workspace }, ...all]);
       }
     }
     setQuickMessages([]);
     setQuickInput('');
     setActiveId(null);
     setSessionsOpen(false);
+    setActivePanel(null);
     setOpenFile(null);
     setView('chat');
   };
@@ -231,8 +250,46 @@ export default function App() {
     patchSession(id, (s) => ({ ...s, title: title.slice(0, 80) }));
   };
 
+  const togglePinSession = (id: string) => {
+    patchSession(id, (s) => ({ ...s, pinned: !s.pinned }));
+  };
+
+  const archiveSession = (id: string) => {
+    patchSession(id, (s) => ({ ...s, archived: true }));
+    if (id === activeId) {
+      setActiveId(null);
+      setView('chat');
+    }
+  };
+
+  const restoreSession = (id: string) => {
+    patchSession(id, (s) => ({ ...s, archived: false }));
+  };
+
+  const duplicateSession = (id: string) => {
+    const source = sessions.find((s) => s.id === id);
+    if (!source) return;
+    const now = Date.now();
+    const copy: Session = {
+      ...JSON.parse(JSON.stringify(source)),
+      id: crypto.randomUUID(),
+      title: (source.title || 'Untitled session').slice(0, 72) + ' copy',
+      pinned: false,
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setSessions((all) => [copy, ...all]);
+    setActiveId(copy.id);
+    setSessionsOpen(false);
+    setActivePanel(null);
+    setView('chat');
+  };
+
   const removeSession = (id: string) => {
-    setSessions((s) => s.filter((x) => x.id !== id));
+    const target = sessions.find((s) => s.id === id);
+    if (!window.confirm(`Delete "${target?.title || 'this session'}"? This cannot be undone.`)) return;
+    setSessions((all) => all.filter((s) => s.id !== id));
     if (id === activeId) newSession();
   };
 
@@ -255,7 +312,8 @@ export default function App() {
       return;
     }
     setFileRefresh((n) => n + 1);
-    setView('files');
+    setView('chat');
+    setActivePanel('files');
   };
 
   const finishSetup = () => {
@@ -289,6 +347,7 @@ export default function App() {
     setSettings(DEFAULTS);
     setSkills(DEFAULT_SKILLS);
     setActiveId(null);
+    setActivePanel(null);
     setOpenFile(null);
     setView('chat');
     setSetupName('');
@@ -346,7 +405,8 @@ export default function App() {
       q = q.slice(slash[0].length).trim() || ('Use the ' + selectedSkill.name + ' skill and explain what it can do.');
     }
     if (!settings.key || !models.length) {
-      setView('settings');
+      setView('chat');
+      setActivePanel('settings');
       return;
     }
     if (!isElectron) {
@@ -365,8 +425,9 @@ export default function App() {
     if (!id) {
       const newId = crypto.randomUUID();
       id = newId;
+      const now = Date.now();
       setSessions((s) => [
-        { id: newId, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }] },
+        { id: newId, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }], createdAt: now, updatedAt: now, workspacePath: workspace },
         ...s,
       ]);
       setActiveId(newId);
@@ -540,7 +601,7 @@ export default function App() {
       <TitleBar />
 
       <div className="flex-1 flex min-h-0">
-        {(session || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
+        {(session || activePanel !== null || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
               <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
@@ -551,9 +612,20 @@ export default function App() {
             <button
               key={n.id}
               title={n.label}
-              onClick={() => setView(n.id)}
+              onClick={() => {
+                setSessionsOpen(false);
+                setQuickOpen(false);
+                if (n.id === 'chat') {
+                  setView('chat');
+                  setActivePanel(null);
+                } else {
+                  setView('chat');
+                  setActivePanel((current) => current === n.id ? null : n.id as Exclude<View, 'chat'>);
+                  setQuickOpen(false);
+                }
+              }}
               className={`xoder-rail-button w-11 h-11 rounded-xl flex items-center justify-center transition ${
-                view === n.id
+                (n.id === 'chat' ? view === 'chat' && activePanel === null : activePanel === n.id)
                   ? 'bg-forge/20 text-forge'
                   : 'text-dim hover:text-fog hover:bg-edge/50'
               }`}
@@ -598,14 +670,14 @@ export default function App() {
                     const full = root + (root.includes('\\\\') ? '\\\\' : '/') + name.trim();
                     const result = await window.xoder.createFile(full);
                     if (!result.ok) alert(result.error || 'Could not create file.');
-                    else { setFileRefresh((n) => n + 1); setView('files'); }
+                    else { setFileRefresh((n) => n + 1); setView('chat'); setActivePanel('files'); }
                   }],
                   ['New folder', () => newFolder()],
                   ['Choose workspace', async () => {
                     const picked = await window.xoder?.selectFolder();
                     if (picked?.ok && picked.path) setWorkspace(picked.path);
                   }],
-                  ['Open Files', () => setView('files')],
+                  ['Open Files', () => { setView('chat'); setActivePanel('files'); }],
                 ].map(([label, action]) => (
                   <button key={label as string} onClick={() => { setPlusOpen(false); void (action as () => void)(); }}
                     className="w-full text-left px-3 py-2.5 rounded-lg text-sm text-fog hover:bg-forge/10 hover:text-forge transition">{label as string}</button>
@@ -633,7 +705,8 @@ export default function App() {
           <>
           <aside style={{ width: 320, position: 'absolute', top: 50, bottom: 0, left: session ? 68 : 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
             <div className="xoder-conversations-head p-4 border-b border-edge/40 space-y-3">
-              <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Conversations</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.length}</span></div>
+              <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Sessions</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.filter((s) => !!s.archived === showArchived).length}</span></div>
+              <button type="button" onClick={() => setShowArchived((value) => !value)} className="text-left text-[11px] text-dim hover:text-forge">{showArchived ? '← Back to recent sessions' : 'View archived sessions →'}</button>
               <button onClick={newSession} className="xoder-new-session w-full py-3 rounded-xl bg-forge text-ink text-sm font-semibold hover:brightness-110 shadow-lg shadow-forge/10"><span className="text-lg leading-none mr-2">＋</span>New session</button>
               <div className="flex items-center gap-2 rounded-lg border border-edge/70 bg-ink/70 px-2.5 py-2">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
@@ -642,7 +715,7 @@ export default function App() {
             </div>
             <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Recent</div>
             <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1">
-              {sessions.filter((s) => s.title.toLowerCase().includes(sessionSearch.toLowerCase())).map((s) => (
+              {sessions.filter((s) => !!s.archived === showArchived && s.title.toLowerCase().includes(sessionSearch.toLowerCase())).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((s) => (
                 <div
                   key={s.id}
                   className={`xoder-session group flex items-center rounded-xl text-sm border transition-colors ${
@@ -654,6 +727,7 @@ export default function App() {
                     className="flex-1 min-w-0 flex items-center gap-2 text-left truncate px-3 py-3"
                   >
                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${busy && busySessionId === s.id ? 'bg-forge animate-pulse' : s.id === activeId ? 'bg-forge' : 'bg-edge'}`}></span><span className="truncate">{s.title}</span>
+                    {s.pinned && <span className="text-forge text-[10px]">★</span>}
                     {busy && busySessionId === s.id && (
                       <IconSpinner className="shrink-0 animate-spin text-forge" />
                     )}
@@ -667,6 +741,9 @@ export default function App() {
                   >
                     ✎
                   </button>
+                  <button type="button" onClick={() => togglePinSession(s.id)} aria-label={s.pinned ? 'Unpin session' : 'Pin session'} title={s.pinned ? 'Unpin session' : 'Pin session'} className="px-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100 text-dim hover:text-forge transition">{s.pinned ? '★' : '☆'}</button>
+                  <button type="button" onClick={() => duplicateSession(s.id)} aria-label="Duplicate session" title="Duplicate session" className="px-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100 text-dim hover:text-forge transition">⧉</button>
+                  <button type="button" onClick={() => showArchived ? restoreSession(s.id) : archiveSession(s.id)} aria-label={showArchived ? 'Restore session' : 'Archive session'} title={showArchived ? 'Restore session' : 'Archive session'} className="px-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100 text-dim hover:text-forge transition">{showArchived ? '↥' : '↧'}</button>
                   <button
                     type="button"
                     onClick={() => removeSession(s.id)}
@@ -684,55 +761,7 @@ export default function App() {
           </>
         )}
 
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          {view === 'settings' && (
-            <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
-          )}
-          {view === 'skills' && <Skills enabled={skills} onChange={setSkills} />}
-          {view === 'terminal' && <Terminal cwd={workspace} onCwdChange={setWorkspace} />}
-          <div className="flex-1 min-h-0 min-w-0" style={{ display: view === 'browser' ? 'flex' : 'none' }}><Browser /></div>
-
-          {view === 'files' && (
-            <div className="h-full flex">
-              <div className="w-72 border-r border-edge/40">
-                <FileExplorer
-                  key={fileRefresh}
-                  rootPath={workspace}
-                  onPathChange={setWorkspace}
-                  onOpenFile={(path, content) => setOpenFile({ path, content })}
-                />
-              </div>
-              <div className="flex-1 flex flex-col min-w-0">
-                {openFile ? (
-                  <>
-                    <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40 text-xs">
-                      <span className="font-mono text-dim truncate flex-1">{openFile.path}</span>
-                      <button
-                        className="text-forge font-semibold"
-                        onClick={async () => {
-                          await window.xoder?.writeFile(openFile.path, openFile.content);
-                          setFileRefresh((n) => n + 1);
-                        }}
-                      >
-                        Save
-                      </button>
-                      <button className="text-dim" onClick={() => setOpenFile(null)}>Close</button>
-                    </div>
-                    <textarea
-                      className="flex-1 bg-[#08080c] p-4 font-mono text-sm resize-none outline-none"
-                      value={openFile.content}
-                      onChange={(e) => setOpenFile({ ...openFile, content: e.target.value })}
-                    />
-                  </>
-                ) : (
-                  <div className="flex-1 flex items-center justify-center text-dim text-sm">
-                    Open a file from the tree
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           {view === 'chat' && (
             <>
               <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]">
@@ -881,6 +910,56 @@ export default function App() {
               </div>
             </>
           )}
+          <aside
+            aria-label="Workspace panel"
+            className="xoder-adaptive-panel flex-col min-w-0"
+            style={{
+              display: activePanel ? 'flex' : 'none',
+              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'files' || activePanel === 'terminal' ? 'min(760px, 66vw)' : 'min(620px, 56vw)',
+              maxWidth: '100%',
+            }}
+          >
+            <div className="h-12 shrink-0 flex items-center justify-between px-4 border-b border-edge/60 bg-[#111217]">
+              <span className="text-sm font-semibold">{activePanel === 'files' ? 'Files' : activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
+              <button type="button" onClick={() => setActivePanel(null)} aria-label="Close panel" title="Close panel" className="w-8 h-8 rounded-lg text-dim hover:text-fog hover:bg-edge/60">×</button>
+            </div>
+            <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
+              <div className="h-full" style={{ display: activePanel === 'settings' ? 'block' : 'none' }}>
+                <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
+              </div>
+              <div className="h-full" style={{ display: activePanel === 'skills' ? 'block' : 'none' }}>
+                <Skills enabled={skills} onChange={setSkills} />
+              </div>
+              <div className="h-full min-h-0" style={{ display: activePanel === 'browser' ? 'flex' : 'none' }}>
+                <Browser />
+              </div>
+              <div className="h-full flex min-h-0" style={{ display: activePanel === 'files' ? 'flex' : 'none' }}>
+                <div className="w-64 shrink-0 border-r border-edge/40 min-h-0">
+                  <FileExplorer
+                    key={fileRefresh}
+                    rootPath={workspace}
+                    onPathChange={setWorkspace}
+                    onOpenFile={(path, content) => setOpenFile({ path, content })}
+                  />
+                </div>
+                <div className="flex-1 flex flex-col min-w-0 min-h-0">
+                  {openFile ? (
+                    <>
+                      <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40 text-xs">
+                        <span className="font-mono text-dim truncate flex-1">{openFile.path}</span>
+                        <button className="text-forge font-semibold" onClick={async () => { await window.xoder?.writeFile(openFile.path, openFile.content); setFileRefresh((n) => n + 1); }}>Save</button>
+                        <button className="text-dim" onClick={() => setOpenFile(null)}>Close</button>
+                      </div>
+                      <textarea className="flex-1 min-h-0 bg-[#08080c] p-4 font-mono text-sm resize-none outline-none" value={openFile.content} onChange={(e) => setOpenFile({ ...openFile, content: e.target.value })} />
+                    </>
+                  ) : <div className="flex-1 flex items-center justify-center text-dim text-sm">Open a file from the tree</div>}
+                </div>
+              </div>
+              <div className="h-full min-h-0" style={{ display: activePanel === 'terminal' ? 'block' : 'none' }}>
+                <Terminal cwd={workspace} onCwdChange={setWorkspace} />
+              </div>
+            </div>
+          </aside>
         </div>
         {quickOpen && (
           <aside className="xoder-quick-panel w-[360px] max-w-[42vw] shrink-0 border-l border-edge/50 bg-[#0b0b12] flex flex-col min-h-0 animate-pop">
