@@ -203,8 +203,8 @@ export async function runAgent(opts: {
 
     toolCalls = toolCalls.filter((call) => toolsEnabled && allowedToolNames.includes(call.name));
 
-    if (!toolCalls.length && response.content) {
-      toolCalls = parseXmlToolCalls(response.content);
+    if (!toolCalls.length && response.content && toolsEnabled) {
+      toolCalls = parseXmlToolCalls(response.content).filter((call) => allowedToolNames.includes(call.name));
     }
 
     if (response.content && !toolCalls.length) {
