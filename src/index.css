@@ -623,3 +623,149 @@ body, .xoder-shell { background: #090a0c !important; }
   position: relative;
   z-index: 31;
 }
+
+
+/* Refined first-run setup: warm graphite surfaces with a restrained amber focus. */
+.xoder-login-shell {
+  background:
+    radial-gradient(ellipse at 50% 12%, rgba(244, 174, 83, .15), transparent 38%),
+    radial-gradient(ellipse at 8% 88%, rgba(244, 174, 83, .055), transparent 34%),
+    #090a10;
+}
+.xoder-login-stage { position: relative; isolation: isolate; }
+.xoder-login-stage::before {
+  content: "";
+  position: absolute;
+  width: min(72vw, 620px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(244, 174, 83, .07);
+  border-radius: 50%;
+  box-shadow: 0 0 0 42px rgba(244, 174, 83, .018), 0 0 0 84px rgba(244, 174, 83, .012);
+  pointer-events: none;
+  z-index: -1;
+}
+.xoder-login-card {
+  padding: clamp(24px, 4vw, 38px);
+  border: 1px solid rgba(244, 174, 83, .16);
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(22, 23, 31, .97), rgba(13, 14, 20, .98));
+  box-shadow: 0 28px 90px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.045);
+}
+.xoder-login-mark {
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  border-radius: 19px;
+  color: #17110a;
+  background: linear-gradient(145deg, #ffd18f, #e99a3e);
+  box-shadow: 0 12px 34px rgba(244,174,83,.2), inset 0 1px 0 rgba(255,255,255,.48);
+}
+.xoder-login-eyebrow {
+  color: #e9ad65;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .22em;
+}
+.xoder-login-form {
+  padding: 20px;
+  border: 1px solid rgba(255,255,255,.075);
+  border-radius: 17px;
+  background: rgba(7,8,13,.55);
+}
+.xoder-login-input {
+  color: #f3f1ec;
+  background: #0b0c12;
+  border: 1px solid #34313a;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.xoder-login-input:focus {
+  border-color: rgba(244,174,83,.78);
+  box-shadow: 0 0 0 3px rgba(244,174,83,.1);
+}
+.xoder-login-submit {
+  color: #1a1208;
+  background: linear-gradient(110deg, #f4ae53, #ffd18f);
+  box-shadow: 0 8px 24px rgba(244,174,83,.15), inset 0 1px 0 rgba(255,255,255,.42);
+}
+.xoder-login-submit:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); }
+.xoder-login-footnote { color: #777985; }
+
+/* Dedicated browser chrome. Website content remains untouched inside its webview. */
+.xoder-browser {
+  color: #ece9e3;
+  background: #0b0c11;
+}
+.xoder-browser-tabs {
+  min-height: 46px;
+  border-color: rgba(244,174,83,.12);
+  background: linear-gradient(180deg, #171820, #12131a);
+}
+.xoder-browser-tab-strip { scrollbar-width: thin; }
+.xoder-browser-tab {
+  color: #92939d;
+  background: rgba(255,255,255,.018);
+  border-color: transparent;
+  transition: color .16s ease, background .16s ease, border-color .16s ease;
+}
+.xoder-browser-tab:hover {
+  color: #e8e5df;
+  background: rgba(255,255,255,.045);
+}
+.xoder-browser-tab.is-active {
+  color: #ffe0b7;
+  background: #0b0c11;
+  border-color: rgba(244,174,83,.23);
+  box-shadow: inset 0 2px 0 rgba(244,174,83,.8);
+}
+.xoder-browser-tab button { color: #858691; }
+.xoder-browser-tab button:hover { color: #ff8c82; background: rgba(255,110,100,.1); }
+.xoder-browser-new-tab {
+  color: #a6a7b0;
+  background: transparent;
+}
+.xoder-browser-new-tab:hover {
+  color: #ffc47d;
+  background: rgba(244,174,83,.1);
+}
+.xoder-browser-toolbar {
+  border-color: rgba(244,174,83,.11);
+  background: #101118;
+}
+.xoder-browser .browser-nav {
+  width: 32px;
+  height: 32px;
+  color: #b8b7bf;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+}
+.xoder-browser .browser-nav:hover:not(:disabled) {
+  color: #ffd19a;
+  border-color: rgba(244,174,83,.2);
+  background: rgba(244,174,83,.09);
+}
+.xoder-browser-address {
+  color: #f0ede7;
+  border: 1px solid #343541;
+  background: #090a10;
+}
+.xoder-browser-address:focus {
+  border-color: rgba(244,174,83,.72);
+  box-shadow: 0 0 0 3px rgba(244,174,83,.09);
+}
+.xoder-browser-go {
+  color: #1a1208;
+  background: linear-gradient(110deg, #f4ae53, #ffd18f);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+}
+.xoder-browser-go:hover { filter: brightness(1.08); }
+.xoder-browser-viewport {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(244,174,83,.07), transparent 42%),
+    #090a10;
+}
+.xoder-browser-viewport webview { background: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .xoder-login-card, .xoder-login-submit, .xoder-browser-tab { transition: none !important; }
+}
