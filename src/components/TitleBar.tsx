@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { IconX } from './Icons';
 
 const isElectron = typeof window !== 'undefined' && !!window.xoder?.isElectron;
 
@@ -26,4 +25,5 @@ export default function TitleBar() {
         <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2" aria-hidden><path d="M1 1l8 8M9 1L1 9"/></svg>
       </button>
     </div>
-  );}
+  );
+}
