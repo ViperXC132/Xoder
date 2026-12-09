@@ -484,3 +484,15 @@ body { background: #0d0e12; }
   .xoder-quick-panel { width: min(88vw, 350px); max-width: none; }
   .xoder-conversations { width: 210px !important; }
 }
+
+/* Browser tab strip and navigation controls */
+.xoder-browser-tab { min-height: 36px; border-radius: 8px 8px 0 0; }
+.xoder-browser-tab button { width: 18px; height: 18px; line-height: 16px; border-radius: 4px; }
+.xoder-browser-tab button:hover { background: rgba(255,255,255,.09); }
+.browser-nav {
+  width: 32px; height: 32px; flex: 0 0 auto; border-radius: 7px;
+  color: #a4a6b2; background: transparent;
+}
+.browser-nav:hover:not(:disabled) { color: #f1f1f4; background: #242630; }
+.browser-nav:disabled { opacity: .3; cursor: default; }
+.xoder-browser input { color: #e8e8ed; }
