@@ -1067,11 +1067,11 @@ export default function App() {
               <div className="h-full" style={{ display: activePanel === 'skills' ? 'block' : 'none' }}>
                 <Skills enabled={skills} onChange={setSkills} />
               </div>
-              <div className="h-full min-h-0" style={{ display: activePanel === 'browser' ? 'flex' : 'none' }}>
+              {activePanel === 'browser' && <div className="h-full min-h-0 flex">
                 <Browser />
-              </div>
+              </div>}
               <div className="h-full min-h-0" style={{ display: activePanel === 'terminal' ? 'block' : 'none' }}>
-                <Terminal cwd={workspace} onCwdChange={setWorkspace} />
+                <Terminal cwd={workspace} onCwdChange={setWorkspace} active={activePanel === 'terminal'} />
               </div>
             </div>
           </aside>
