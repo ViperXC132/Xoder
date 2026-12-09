@@ -79,17 +79,47 @@ const NAV: { id: View; label: string; icon: ReactNode }[] = [
 function useStored<T>(name: string, init: T) {
   const [v, setV] = useState<T>(() => {
     try {
-      const s = localStorage.getItem(name);
-      return s ? (JSON.parse(s) as T) : init;
+      const stored = localStorage.getItem(name);
+      return stored ? (JSON.parse(stored) as T) : init;
     } catch {
       return init;
     }
   });
+  const [hydrated, setHydrated] = useState(() => !window.xoder?.isElectron);
+
+  // SQLite is authoritative in Electron. Existing localStorage values are kept as
+  // the migration source and are imported automatically when a database key is absent.
   useEffect(() => {
-    try {
-      localStorage.setItem(name, JSON.stringify(v));
-    } catch { /* */ }
-  }, [name, v]);
+    const api = window.xoder;
+    if (!api?.isElectron || !api.storageGet) {
+      setHydrated(true);
+      return;
+    }
+    let active = true;
+    api.storageGet(name).then((result) => {
+      if (!active) return;
+      if (result.ok && typeof result.value === 'string') {
+        try { setV(JSON.parse(result.value) as T); }
+        catch { /* Keep the recoverable localStorage copy if a row is malformed. */ }
+      }
+      setHydrated(true);
+    }).catch(() => {
+      if (active) setHydrated(true);
+    });
+    return () => { active = false; };
+  }, [name]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const serialized = JSON.stringify(v);
+    try { localStorage.setItem(name, serialized); } catch { /* Browser storage can be unavailable. */ }
+    if (window.xoder?.isElectron && window.xoder.storageSet) {
+      void window.xoder.storageSet(name, serialized).then((result) => {
+        if (!result.ok) console.error('[Xoder storage]', result.error);
+      }).catch((error) => console.error('[Xoder storage]', error));
+    }
+  }, [name, v, hydrated]);
+
   return [v, setV] as const;
 }
 

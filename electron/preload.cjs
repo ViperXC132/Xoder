@@ -39,6 +39,10 @@ contextBridge.exposeInMainWorld('xoder', {
     return () => ipcRenderer.removeListener('browser:new-tab', handler);
   },
 
+  // Local SQLite-backed application storage
+  storageGet: (key) => ipcRenderer.invoke('storage:get', key),
+  storageSet: (key, value) => ipcRenderer.invoke('storage:set', key, value),
+
   // App helpers
   getPath: (name) => ipcRenderer.invoke('app:getPath', name),
 
