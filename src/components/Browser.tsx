@@ -28,6 +28,11 @@ function normalizeUrl(raw: string) {
   return 'https://' + value;
 }
 
+function safeTabUrl(raw: string): string {
+  const normalized = normalizeUrl(raw);
+  return /^https?:\\/\\//i.test(normalized) || normalized === 'about:blank' ? normalized : START_URL;
+}
+
 function readStorage(key: string): string | null {
   try { return localStorage.getItem(key); }
   catch { return null; }
@@ -49,9 +54,9 @@ function readBrowserState() {
         .slice(0, 8)
         .map((tab) => ({
           id: tab.id,
-          url: tab.url === 'about:blank' && (!tab.title || tab.title === 'New tab') ? START_URL : tab.url,
+          url: safeTabUrl(tab.url),
           title: typeof tab.title === 'string' && tab.title.trim() ? tab.title : 'New tab',
-          initialUrl: tab.url === 'about:blank' ? START_URL : tab.url,
+          initialUrl: safeTabUrl(tab.url),
         }));
       if (valid.length) tabs = valid;
     }
@@ -102,7 +107,8 @@ export default function Browser() {
   const selectTab = (id: string) => { activeIdRef.current = id; setActiveId(id); setLoadedTabIds((ids) => ids.includes(id) ? ids : [...ids, id]); };
 
   const addTab = useCallback((url = START_URL) => {
-    const tab = { id: crypto.randomUUID(), url, initialUrl: url === 'about:blank' ? START_URL : url, title: url === START_URL || url === 'about:blank' ? 'New tab' : 'Loading…' };
+    const safeUrl = safeTabUrl(url);
+    const tab = { id: crypto.randomUUID(), url: safeUrl, initialUrl: safeUrl, title: safeUrl === START_URL || safeUrl === 'about:blank' ? 'New tab' : 'Loading…' };
     const next = [...tabsRef.current];
     if (next.length >= 8) {
       const evictIndex = next.findIndex((item) => item.id !== activeIdRef.current);
@@ -119,7 +125,7 @@ export default function Browser() {
     activeIdRef.current = tab.id;
     setActiveId(tab.id);
     setLoadedTabIds((ids) => [...new Set([...ids, tab.id])]);
-    setAddress(url);
+    setAddress(safeUrl);
   }, []);
   useEffect(() => window.xoder?.onBrowserNewTab((url) => addTab(url)), [addTab]);
 
@@ -178,6 +184,10 @@ export default function Browser() {
       const current = refs.current.get(id);
       setNavState((state) => ({ ...state, [id]: { back: !!current?.canGoBack?.(), forward: !!current?.canGoForward?.(), loading: false } }));
     };
+    const onWillNavigate = ((event: Event) => {
+      const targetUrl = (event as Event & { url?: string }).url || '';
+      if (!/^https?:\\/\\//i.test(targetUrl) && targetUrl !== 'about:blank') event.preventDefault();
+    }) as EventListener;
     const onNavigate = ((event: Event) => {
       const detail = event as Event & { url?: string };
       const url = detail.url || webview.getURL?.() || '';
@@ -195,6 +205,7 @@ export default function Browser() {
       if (popup.url) { event.preventDefault(); addTab(popup.url); }
     }) as EventListener;
     const onDomReady = (() => updateNav()) as EventListener;
+    webview.addEventListener('will-navigate', onWillNavigate);
     webview.addEventListener('did-navigate', onNavigate);
     webview.addEventListener('did-navigate-in-page', onNavigate);
     webview.addEventListener('did-start-loading', onStart);
@@ -203,6 +214,7 @@ export default function Browser() {
     webview.addEventListener('new-window', onPopup);
     webview.addEventListener('dom-ready', onDomReady);
     cleanups.current.set(id, () => {
+      webview.removeEventListener('will-navigate', onWillNavigate);
       webview.removeEventListener('did-navigate', onNavigate);
       webview.removeEventListener('did-navigate-in-page', onNavigate);
       webview.removeEventListener('did-start-loading', onStart);
