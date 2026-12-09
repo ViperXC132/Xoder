@@ -448,8 +448,8 @@ export default function App() {
     let q = text.trim();
     const attached = attachments;
     if ((!q && !attached.length) || busy) return;
-    const attachmentSummary = attached.length ? '\\n\\nAttached files: ' + attached.map((file) => file.name).join(', ') : '';
-    const attachmentText = attached.filter((file) => file.text !== undefined).map((file) => `\\n\\n--- ${file.name} ---\\n${file.text}`).join('');
+    const attachmentSummary = attached.length ? '\n\nAttached files: ' + attached.map((file) => file.name).join(', ') : '';
+    const attachmentText = attached.filter((file) => file.text !== undefined).map((file) => `\n\n--- ${file.name} ---\n${file.text}`).join('');
     const imageParts = attached.filter((file) => file.dataUrl).map((file) => ({ type: 'image_url' as const, image_url: { url: file.dataUrl! } }));
     const visibleQuestion = (q || 'Please inspect the attached files.') + attachmentSummary;
     let selectedSkill: Skill | undefined;
