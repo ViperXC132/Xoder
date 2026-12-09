@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 type Entry = {
@@ -24,21 +24,29 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState<'file' | 'folder' | null>(null);
   const [newName, setNewName] = useState('');
+  const refreshSequence = useRef(0);
 
   const isElectron = !!window.xoder?.isElectron;
 
   const refresh = useCallback(async (path = cwd) => {
     if (!isElectron || !window.xoder) return;
+    const requestId = ++refreshSequence.current;
     setLoading(true);
     setError('');
-    const res = await window.xoder.listDir(path);
-    setLoading(false);
-    if (res.ok && res.items) {
-      setItems(res.items);
-      setCwd(path);
-      onPathChange?.(path);
-    } else {
-      setError(res.error || 'Failed to list directory');
+    try {
+      const res = await window.xoder.listDir(path);
+      if (requestId !== refreshSequence.current) return;
+      if (res.ok && res.items) {
+        setItems(res.items);
+        setCwd(path);
+        onPathChange?.(path);
+      } else {
+        setError(res.error || 'Failed to list directory');
+      }
+    } catch (err) {
+      if (requestId === refreshSequence.current) setError(err instanceof Error ? err.message : 'Failed to list directory');
+    } finally {
+      if (requestId === refreshSequence.current) setLoading(false);
     }
   }, [cwd, isElectron, onPathChange]);
 
@@ -47,8 +55,13 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
   }, [rootPath]);
 
   const goUp = () => {
-    const parent = cwd.replace(/[/\\][^/\\]+$/, '') || cwd;
-    if (parent !== cwd) refresh(parent);
+    const separator = cwd.includes('\\\\') ? '\\\\' : '/';
+    const normalized = cwd.replace(/[\\\\/]+$/, '');
+    if (!normalized) return;
+    const index = normalized.lastIndexOf(separator);
+    let parent = index < 0 ? normalized : index === 0 ? separator : normalized.slice(0, index);
+    if (/^[a-zA-Z]:$/.test(parent)) parent += '\\\\';
+    if (parent && parent !== cwd) refresh(parent);
   };
 
   const openEntry = async (entry: Entry) => {
@@ -170,7 +183,6 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0 }}
               onClick={() => openEntry(item)}
-              onDoubleClick={() => openEntry(item)}
               className={`w-full flex items-center gap-2 px-2 py-1.5 text-left hover:bg-edge/70 transition-colors ${
                 selected === item.path ? 'bg-edge text-forge' : ''
               }`}
