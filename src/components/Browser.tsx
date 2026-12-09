@@ -30,7 +30,7 @@ function normalizeUrl(raw: string) {
 
 function safeTabUrl(raw: string): string {
   const normalized = normalizeUrl(raw);
-  return /^https?:\\/\\//i.test(normalized) || normalized === 'about:blank' ? normalized : START_URL;
+  return normalized.startsWith('http://') || normalized.startsWith('https://') || normalized === 'about:blank' ? normalized : START_URL;
 }
 
 function readStorage(key: string): string | null {
@@ -186,7 +186,7 @@ export default function Browser() {
     };
     const onWillNavigate = ((event: Event) => {
       const targetUrl = (event as Event & { url?: string }).url || '';
-      if (!/^https?:\\/\\//i.test(targetUrl) && targetUrl !== 'about:blank') event.preventDefault();
+      if (!(targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) && targetUrl !== 'about:blank') event.preventDefault();
     }) as EventListener;
     const onNavigate = ((event: Event) => {
       const detail = event as Event & { url?: string };
