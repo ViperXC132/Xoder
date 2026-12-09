@@ -523,7 +523,7 @@ export default function App() {
         signal: ac.signal,
         onEvent,
       });
-      const cleanMessages = finalMessages.map((message) => message.role === 'assistant' ? { ...message, content: message.content.replace(/<xoder-options>[\\s\\S]*?<\\/xoder-options>/gi, '').replace(/<xoder-skill>[\\s\\S]*?<\\/xoder-skill>/gi, '').trim() } : message);
+      const cleanMessages = finalMessages.map((message) => message.role === 'assistant' ? { ...message, content: message.content.replace(/<xoder-options>[\s\S]*?<\/xoder-options>/gi, '').replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : message);
       const skillBlock = skillsToApply.some((skill) => skill.id === 'skill-creator')
         ? finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n').match(/<xoder-skill>\s*(\{[\s\S]*?\})\s*<\/xoder-skill>/i)
         : null;
