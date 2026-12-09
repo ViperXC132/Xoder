@@ -475,12 +475,12 @@ export default function App() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-ink text-fog overflow-hidden">
+    <div className="xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden">
       <TitleBar />
 
       <div className="flex-1 flex min-h-0">
-        <nav className="w-14 shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
-          <div className="w-8 h-8 rounded-lg bg-forge flex items-center justify-center text-ink mb-3">
+        <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
+          <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
               <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
             </svg>
@@ -491,7 +491,7 @@ export default function App() {
               key={n.id}
               title={n.label}
               onClick={() => setView(n.id)}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition ${
+              className={`xoder-rail-button w-11 h-11 rounded-xl flex items-center justify-center transition ${
                 view === n.id
                   ? 'bg-forge/20 text-forge'
                   : 'text-dim hover:text-fog hover:bg-edge/50'
@@ -570,10 +570,10 @@ export default function App() {
 
         {view === 'chat' && (
           <>
-          <aside style={{ width: conversationWidth }} className="shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12]">
-            <div className="p-4 border-b border-edge/40 space-y-3">
+          <aside style={{ width: conversationWidth }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12]">
+            <div className="xoder-conversations-head p-4 border-b border-edge/40 space-y-3">
               <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Conversations</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.length}</span></div>
-              <button onClick={newSession} className="w-full py-2.5 rounded-xl bg-forge text-ink text-sm font-semibold hover:brightness-110 shadow-lg shadow-forge/10">＋ New session</button>
+              <button onClick={newSession} className="xoder-new-session w-full py-3 rounded-xl bg-forge text-ink text-sm font-semibold hover:brightness-110 shadow-lg shadow-forge/10"><span className="text-lg leading-none mr-2">＋</span>New session</button>
               <div className="flex items-center gap-2 rounded-lg border border-edge/70 bg-ink/70 px-2.5 py-2">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
                 <input value={sessionSearch} onChange={(e)=>setSessionSearch(e.target.value)} placeholder="Search sessions" className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-dim"/>
@@ -661,9 +661,9 @@ export default function App() {
 
           {view === 'chat' && (
             <>
-              <div className="h-10 shrink-0 border-b border-edge/40 flex items-center gap-3 px-4 bg-[#0c0c12]">
-                <span className="text-sm text-dim">Hi, {account.name}</span>
-                <button onClick={() => setQuickOpen((v) => !v)} className="inline-flex items-center gap-2 rounded-lg border border-edge px-2.5 py-1.5 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
+              <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]">
+                <div className="min-w-0"><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">XODER WORKSPACE</p><p className="text-sm font-semibold text-fog">Welcome back, {account.name}</p></div>
+                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
                 {busy && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
                     <IconSpinner className="animate-spin" />
@@ -686,22 +686,23 @@ export default function App() {
                 )}
               </div>
 
-              <div className="flex-1 overflow-y-auto">
-                <div className="max-w-2xl mx-auto px-4 py-6 space-y-3">
+              <div className="xoder-chat-scroll flex-1 overflow-y-auto">
+                <div className="xoder-chat-content max-w-3xl mx-auto px-6 py-8 space-y-5">
                   {!session && (
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="pt-12">
-                      <h1 className="text-3xl font-bold mb-2">
+                    <motion.div initial={{ opacity: 0, y: 18, scale: .985 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .42, ease: [0.2, 0.8, 0.2, 1] }} className="xoder-hero pt-10 pb-8">
+                      <div className="xoder-hero-orb mb-7"><div className="xoder-orb-core"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z"/></svg></div></div>
+                      <p className="xoder-eyebrow">YOUR AI BUILD PARTNER</p><h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-3">
                         What should we <span className="text-forge">build</span>?
                       </h1>
-                      <p className="text-dim text-sm mb-6">Describe a project. Xoder writes files and runs commands.</p>
-                      <div className="space-y-2">
-                        {STARTERS.map((t) => (
+                      <p className="text-dim text-sm mb-8 max-w-lg leading-relaxed">Turn ideas into working software. Describe what you want to build, and let Xoder handle the heavy lifting.</p>
+                      <div className="xoder-starters grid sm:grid-cols-2 gap-3">
+                        {STARTERS.map((t, index) => (
                           <button
                             key={t}
                             onClick={() => send(t)}
-                            className="block w-full text-left text-sm border border-edge rounded-xl px-3 py-2.5 hover:border-forge/50 hover:bg-forge/5 transition"
+                            className="xoder-starter-card group block w-full text-left text-sm border border-edge rounded-2xl px-4 py-4 hover:border-forge/50 hover:bg-forge/5 transition"
                           >
-                            {t}
+                            <span className="xoder-starter-icon">{["✦", "⌘", "◈", "↗"][index]}</span><span className="block font-medium mt-3">{t}</span><span className="block text-[11px] text-dim mt-1">Start with this idea <span className="text-forge opacity-0 group-hover:opacity-100 transition-opacity">→</span></span>
                           </button>
                         ))}
                       </div>
@@ -722,13 +723,13 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="shrink-0 border-t border-edge/40 p-3 bg-[#0c0c12]">
+              <div className="xoder-composer-wrap shrink-0 border-t border-edge/40 p-5 bg-[#0c0c12]">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     send(input);
                   }}
-                  className="max-w-2xl mx-auto flex gap-2"
+                  className="xoder-composer max-w-3xl mx-auto flex gap-3 items-end"
                 >
                   <textarea
                     value={input}
@@ -741,7 +742,7 @@ export default function App() {
                         send(input);
                       }
                     }}
-                    className="flex-1 bg-ink border border-edge rounded-xl px-3 py-2 text-sm resize-none outline-none focus:border-forge"
+                    className="xoder-main-input flex-1 bg-ink border border-edge rounded-2xl px-4 py-3.5 text-sm resize-none outline-none focus:border-forge"
                   />
                   {busy ? (
                     <button
@@ -751,7 +752,7 @@ export default function App() {
                         abortRef.current?.abort();
                       }}
                       disabled={stopping}
-                      className="px-4 rounded-xl border border-red-500/40 text-red-400 text-sm disabled:opacity-50"
+                      className="px-5 min-h-[48px] rounded-xl border border-red-500/40 text-red-400 text-sm disabled:opacity-50"
                     >
                       {stopping ? 'Stopping…' : 'Stop'}
                     </button>
@@ -759,7 +760,7 @@ export default function App() {
                     <button
                       type="submit"
                       disabled={!input.trim()}
-                      className="px-5 rounded-xl bg-forge text-ink font-semibold text-sm disabled:opacity-40"
+                      className="xoder-run-button px-6 min-h-[48px] rounded-xl bg-forge text-ink font-semibold text-sm disabled:opacity-40"
                     >
                       Run
                     </button>
@@ -771,7 +772,7 @@ export default function App() {
           )}
         </div>
         {quickOpen && (
-          <aside className="w-[340px] max-w-[42vw] shrink-0 border-l border-edge/50 bg-[#0b0b12] flex flex-col min-h-0 animate-pop">
+          <aside className="xoder-quick-panel w-[360px] max-w-[42vw] shrink-0 border-l border-edge/50 bg-[#0b0b12] flex flex-col min-h-0 animate-pop">
             <div className="h-12 px-4 flex items-center gap-2 border-b border-edge/50">
               <div className="w-7 h-7 rounded-lg bg-forge/15 text-forge flex items-center justify-center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2"/></svg></div>
               <div className="flex-1 min-w-0"><p className="text-sm font-semibold">Quick Assistant</p><p className="text-[10px] text-dim">Independent chat · no tools or file access</p></div>
