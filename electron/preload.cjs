@@ -27,6 +27,11 @@ contextBridge.exposeInMainWorld('xoder', {
   // Shell
   exec: (command, cwd, shellType, requestId) => ipcRenderer.invoke('shell:exec', command, cwd, shellType, requestId),
   killExec: (requestId) => ipcRenderer.invoke('shell:kill', requestId),
+  onExecOutput: (cb) => {
+    const handler = (_e, event) => cb(event);
+    ipcRenderer.on('shell:output', handler);
+    return () => ipcRenderer.removeListener('shell:output', handler);
+  },
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
 
   // App helpers
