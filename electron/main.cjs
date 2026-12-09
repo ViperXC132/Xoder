@@ -53,6 +53,16 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  // Route links opened by embedded pages into Xoder's own tab strip.
+  mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
+    guest.setWindowOpenHandler(({ url }) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('browser:new-tab', url);
+      }
+      return { action: 'deny' };
+    });
+  });
+
   mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
 
   mainWindow.on('maximize', () => {
