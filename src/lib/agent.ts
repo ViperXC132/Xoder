@@ -93,7 +93,10 @@ export async function streamText(
       ...(s.reasoning ? { reasoning: { effort: s.reasoning } } : {}),
     }),
   });
-  if (!res.ok || !res.body) throw new Error(`API ${res.status}`);
+  if (!res.ok || !res.body) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`API ${res.status}: ${detail.slice(0, 300)}`);
+  }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = '';
@@ -119,6 +122,7 @@ export async function streamText(
     buf = lines.pop() ?? '';
     for (const line of lines) consumeLine(line);
   }
+  buf += dec.decode();
   if (buf.trim()) consumeLine(buf);
   return full;
 }
@@ -166,7 +170,7 @@ export async function runAgent(opts: {
   ];
 
   let rounds = 0;
-  const maxRounds = settings.maxToolRounds || 15;
+  const maxRounds = Math.min(40, Math.max(1, Math.floor(Number(settings.maxToolRounds) || 15)));
 
   while (rounds < maxRounds) {
     if (signal.aborted) break;
