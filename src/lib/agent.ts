@@ -8,10 +8,11 @@ export type AgentMessage =
   | { role: 'system'; content: string };
 
 export interface AgentEvent {
-  type: 'text' | 'tool_start' | 'tool_end' | 'error' | 'done' | 'status';
+  type: 'text' | 'tool_start' | 'tool_output' | 'tool_end' | 'error' | 'done' | 'status';
   text?: string;
   tool?: ToolCall;
   result?: ToolResult;
+  output?: string;
   error?: string;
 }
 
@@ -21,6 +22,7 @@ export interface AgentSettings {
   model: string;
   autoApprove: boolean;
   maxToolRounds: number;
+  shell?: 'cmd' | 'pwsh';
 }
 
 async function chatCompletion(
@@ -233,7 +235,7 @@ export async function runAgent(opts: {
       }
 
       onEvent({ type: 'tool_start', tool: call });
-      const result = await executeTool(call, currentCwd, updateCwd, signal);
+      const result = await executeTool(call, currentCwd, updateCwd, signal, settings.shell || 'cmd', (output) => onEvent({ type: 'tool_output', tool: call, output }));
       onEvent({ type: 'tool_end', tool: call, result });
       messages.push({
         role: 'tool',
