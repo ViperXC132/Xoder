@@ -31,7 +31,7 @@ function normalizeUrl(raw: string) {
 function readTabs(): BrowserTab[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    if (Array.isArray(parsed) && parsed.length) return parsed.filter((t) => t && typeof t.id === 'string' && typeof t.url === 'string').slice(0, 30);
+    if (Array.isArray(parsed) && parsed.length) return parsed.filter((t) => t && typeof t.id === 'string' && typeof t.url === 'string').slice(0, 8);
   } catch { /* ignore invalid browser state */ }
   return [{ id: crypto.randomUUID(), url: START_URL, title: 'New tab' }];
 }
@@ -40,6 +40,7 @@ export default function Browser() {
   const [tabs, setTabs] = useState<BrowserTab[]>(readTabs);
   const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_KEY) || '');
   const [address, setAddress] = useState(() => readTabs()[0]?.url || START_URL);
+  const [loadedTabIds, setLoadedTabIds] = useState<string[]>(() => { const initial = readTabs(); const saved = localStorage.getItem(ACTIVE_KEY); return [initial.find((tab) => tab.id === saved)?.id || initial[0].id]; });
   const [navState, setNavState] = useState<Record<string, { back: boolean; forward: boolean; loading: boolean }>>({});
   const refs = useRef(new Map<string, WebviewElement>());
   const cleanups = useRef(new Map<string, () => void>());
@@ -68,10 +69,13 @@ export default function Browser() {
     setTabs((all) => all.map((tab) => tab.id === id ? { ...tab, ...patch } : tab));
   }, []);
 
+  const selectTab = (id: string) => { setActiveId(id); setLoadedTabIds((ids) => ids.includes(id) ? ids : [...ids, id]); };
+
   const addTab = useCallback((url = 'about:blank') => {
     const tab = { id: crypto.randomUUID(), url, title: url === 'about:blank' ? 'New tab' : 'Loading…' };
     setTabs((all) => [...all, tab]);
     setActiveId(tab.id);
+    setLoadedTabIds((ids) => [...ids, tab.id]);
     setAddress(url);
   }, []);
   useEffect(() => window.xoder?.onBrowserNewTab((url) => addTab(url)), [addTab]);
@@ -82,12 +86,14 @@ export default function Browser() {
       const replacement = { id: crypto.randomUUID(), url: START_URL, title: 'New tab' };
       setTabs([replacement]);
       setActiveId(replacement.id);
+      setLoadedTabIds((ids) => [...ids.filter((tabId) => tabId !== id), replacement.id]);
       return;
     }
     const index = current.findIndex((tab) => tab.id === id);
     const next = current.filter((tab) => tab.id !== id);
     setTabs(next);
-    if (activeId === id) setActiveId(next[Math.max(0, index - 1)].id);
+    if (activeId === id) selectTab(next[Math.max(0, index - 1)].id);
+    setLoadedTabIds((ids) => ids.filter((tabId) => tabId !== id));
     refs.current.delete(id);
   };
 
@@ -162,7 +168,7 @@ export default function Browser() {
       <div className="flex items-center gap-1 px-2 pt-2 border-b border-edge bg-[#101116]">
         <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto">
           {tabs.map((tab) => (
-            <div key={tab.id} className={`xoder-browser-tab group flex items-center gap-2 max-w-56 min-w-28 px-3 py-2 rounded-t-lg border border-b-0 text-xs cursor-pointer ${tab.id === activeId ? 'bg-ink border-edge text-fog' : 'bg-transparent border-transparent text-dim hover:bg-panel'}`} onClick={() => setActiveId(tab.id)} title={tab.title}>
+            <div key={tab.id} className={`xoder-browser-tab group flex items-center gap-2 max-w-56 min-w-28 px-3 py-2 rounded-t-lg border border-b-0 text-xs cursor-pointer ${tab.id === activeId ? 'bg-ink border-edge text-fog' : 'bg-transparent border-transparent text-dim hover:bg-panel'}`} onClick={() => selectTab(tab.id)} title={tab.title}>
               <span className="truncate flex-1">{tab.title || 'New tab'}</span>
               <button onClick={(event) => { event.stopPropagation(); closeTab(tab.id); }} className="opacity-60 group-hover:opacity-100 hover:text-red-400" title="Close tab">×</button>
             </div>
@@ -178,7 +184,7 @@ export default function Browser() {
         <button type="submit" className="px-4 py-2 bg-forge text-ink text-sm font-semibold rounded-lg hover:brightness-110">Go</button>
       </form>
       <div className="flex-1 min-h-0 relative bg-white">
-        {tabs.map((tab) => (
+        {tabs.filter((tab) => loadedTabIds.includes(tab.id)).map((tab) => (
           <webview
             key={tab.id}
             ref={(node) => attachWebview(tab.id, node as unknown as HTMLElement | null)}
