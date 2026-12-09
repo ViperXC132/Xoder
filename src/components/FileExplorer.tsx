@@ -212,6 +212,7 @@ export default function FileExplorer({ rootPath, onOpenFile, onPathChange }: Pro
       {/* List */}
       {editingPath ? (
         <div className="flex-1 min-h-0 flex flex-col">
+          {error && <div role="alert" className="px-3 py-1.5 text-xs text-red-400 border-b border-edge/40">{error}</div>}
           <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40">
             <span className="flex-1 min-w-0 truncate text-xs font-mono text-dim" title={editingPath}>{editingPath}</span>
             <button onClick={() => void saveFile()} disabled={saving || editingContent === savedContent} className="px-3 py-1.5 rounded-md bg-forge text-ink text-xs font-semibold disabled:opacity-40">{saving ? 'Saving…' : 'Save'}</button>
