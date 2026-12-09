@@ -30,13 +30,13 @@ export default function SettingsPage({ settings, onChange, onResetAll }: Props) 
     if (!confirm('Reset Xoder? This permanently deletes your account, sessions, settings and skills.')) return;
     if (confirm('Are you sure? This cannot be undone.')) onResetAll();
   };
-  return <div className="h-full overflow-y-auto">
+  return <div className="xoder-settings h-full overflow-y-auto">
     <div className="max-w-3xl mx-auto p-6 md:p-8 space-y-8">
       <motion.header initial={{opacity:0,y:10}} animate={{opacity:1,y:0}}>
         <p className="text-[11px] uppercase tracking-[.22em] text-forge font-semibold">Personalize your workspace</p>
         <h1 className="text-3xl font-bold tracking-tight mt-1">Settings</h1><p className="text-sm text-dim mt-1">Providers, models, agent behaviour and local data.</p>
       </motion.header>
-      <section className="rounded-2xl border border-edge bg-panel/50 p-5 space-y-4">
+      <section className="xoder-settings-card rounded-2xl border border-edge bg-panel/50 p-5 space-y-4">
         <div><h2 className="font-semibold">AI provider</h2><p className="text-xs text-dim mt-1">Choose a provider to automatically fill its API base URL.</p></div>
         <label className="block space-y-1.5"><span className="text-xs text-dim">Provider</span>
           <select value={provider} onChange={(e)=>chooseProvider(e.target.value)} className="w-full rounded-xl border border-edge bg-ink px-3 py-3 text-sm outline-none focus:border-forge">
@@ -53,7 +53,7 @@ export default function SettingsPage({ settings, onChange, onResetAll }: Props) 
         <label className="block space-y-1.5"><span className="text-xs text-dim">Maximum tool rounds</span><input type="number" min={1} max={40} value={settings.maxToolRounds} onChange={(e)=>set({maxToolRounds:Number(e.target.value)||15})} className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"/></label>
         <label className="block space-y-1.5"><span className="text-xs text-dim">Default shell</span><select value={settings.shell} onChange={(e)=>set({shell:e.target.value as 'cmd'|'pwsh'})} className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"><option value="cmd">Command Prompt</option><option value="pwsh">PowerShell</option></select></label>
       </section>
-      <section className="rounded-2xl border border-red-500/20 bg-red-500/[.03] p-5 space-y-3"><h2 className="font-semibold">Reset local data</h2><p className="text-sm text-dim">Permanently clear account, sessions, settings and custom skills from this device.</p><button onClick={handleReset} className="rounded-xl border border-red-500/40 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10">Reset all data</button></section>
+      <section className="xoder-settings-card xoder-danger-card rounded-2xl border border-red-500/20 bg-red-500/[.03] p-5 space-y-3"><h2 className="font-semibold">Reset local data</h2><p className="text-sm text-dim">Permanently clear account, sessions, settings and custom skills from this device.</p><button onClick={handleReset} className="rounded-xl border border-red-500/40 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10">Reset all data</button></section>
       <p className="text-xs text-dim">Xoder v3 · API keys are stored locally on this device.</p>
     </div>
   </div>;
