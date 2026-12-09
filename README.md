@@ -1,39 +1,56 @@
-# Xoder ⚡
+# Xoder 4.0 ⚡
 
-**Autonomous AI software engineer.**  
-Describe an app — Xoder creates files, folders, runs CMD/PowerShell, and builds it on your machine.
+**A minimal, OpenCode-inspired desktop AI development workspace.** Xoder combines agentic coding, session management, local SQLite persistence, files, browser tabs, skills and an integrated terminal in one focused interface.
 
-## What it does
+## Core capabilities
 
-- **Agent loop** with real tools: `write_file`, `read_file`, `list_dir`, `create_folder`, `delete_path`, `rename_path`, `run_command`
-- Works with OpenAI-compatible APIs that support tool calling (OpenRouter, etc.)
-- Falls back to XML tool-call format if the model has no native tools
-- **Auto-approve** mode (default) so the agent can work without clicking every step
-- OpenCode-inspired IDE layout: sessions · agent feed · files/activity
-- Custom frameless titlebar, file explorer, live tool activity panel
+- **Agent modes:** Build, Plan, Ask, Debug, Review (read-only) and Explain.
+- **Tool permissions:** mode-enforced tool access and optional per-action approval.
+- **Selectable clarification:** the agent can ask focused questions with clickable choices.
+- **Sessions:** progressive landing, named sessions, search, pin, duplicate, archive, restore and delete.
+- **Skills:** create reusable workflows and apply them to individual messages with `/skill-name`.
+- **Workspace panels:** open Files, Browser, Skills, Settings and Terminal when needed while keeping chat in place.
+- **Files:** browse, create, edit, rename and delete workspace files.
+- **Browser:** built-in browser with multiple tabs, navigation controls and localhost support.
+- **Terminal:** persistent CMD and PowerShell tabs with live output, input and command history.
+- **Local data:** SQLite-backed settings, sessions and messages with legacy localStorage migration.
+- **Quick Assistant:** separate tool-free chat companion.
+- **Low-noise interface:** minimal orange-accented workspace, responsive panels and keyboard shortcuts.
 
 ## Run
 
 ```bash
 npm install
-npm run desktop    # required for agent tools
+npm run desktop
 ```
 
-Browser-only (`npm run dev`) is chat UI without file/shell tools.
-
-1. Open **Settings**
-2. Paste API key + model IDs (one per line)
-3. Pick a workspace folder in the Files panel
-4. Tell Xoder what to build → it writes files and runs commands
-
-## Stack
-
-React · Vite · TypeScript · Tailwind · Framer Motion · Electron
-
-## Publish
+Browser-only development:
 
 ```bash
+npm run dev
+```
+
+The desktop app is required for filesystem, shell, integrated browser and agent tool execution.
+
+## Setup
+
+1. Open **Settings**.
+2. Select an OpenAI-compatible provider or a local model server.
+3. Add the API key and model IDs.
+4. Choose a workspace folder.
+5. Start a session and describe the task.
+
+## Build
+
+```bash
+npm run build
 npm run dist
 ```
 
-Installers land in `release/`. Put icons in `build/icon.ico` and `build/icon.png`.
+Windows installers are built with Electron Builder. Installers are written to `release/`.
+
+## Stack
+
+React · TypeScript · Vite · Tailwind CSS · Electron · SQLite · Framer Motion
+
+Git integration is intentionally deferred for the 4.0 foundation; existing Git-related project files and behavior are preserved.
