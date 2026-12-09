@@ -31,6 +31,11 @@ type Settings = {
 };
 
 type Account = { name: string; setupDone: boolean };
+type Skill = { id: string; name: string; description: string; instruction: string };
+const DEFAULT_SKILLS: Skill[] = [
+  { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked, design and create a reusable skill with clear triggers, steps, constraints, and examples.' },
+  { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding and computer tasks clearly.', instruction: 'Prefer simple, reliable solutions. Explain briefly, inspect before editing, and verify changes.' },
+];
 
 type Session = {
   id: string;
@@ -92,7 +97,11 @@ export default function App() {
   const [account, setAccount] = useStored<Account>('xoder.account', { name: '', setupDone: false });
   const [sessions, setSessions] = useStored<Session[]>('xoder.sessions.v3', []);
   const [settings, setSettings] = useStored<Settings>('xoder.settings.v3', DEFAULTS);
-  const [skills, setSkills] = useStored<string[]>('xoder.skills', ['web', 'api']);
+  const [skills, setSkills] = useStored<Skill[]>('xoder.skills.v2', DEFAULT_SKILLS);
+  const [quickInput, setQuickInput] = useState('');
+  const [quickMessages, setQuickMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [model, setModel] = useState('');
   const [input, setInput] = useState('');
@@ -117,7 +126,12 @@ export default function App() {
   useEffect(() => {
     if (isElectron && window.xoder && !workspace) {
       window.xoder.getPath('documents').then((res) => {
-        if (res.ok && res.path) setWorkspace(res.path);
+        if (res.ok && res.path) {
+          const separator = res.path.includes('\\\\') ? '\\\\' : '/';
+          const root = res.path.replace(/[\\\\/]$/, '') + separator + 'Xoder';
+          const created = await window.xoder.createFolder(root);
+          if (created.ok) setWorkspace(root);
+        }
       });
     }
   }, [isElectron, workspace]);
@@ -167,11 +181,15 @@ export default function App() {
   };
 
   const finishSetup = () => {
-    if (!setupName.trim()) return;
+    const cleanName = setupName.trim();
+    if (!/^[a-zA-Z0-9]{3,20}$/.test(cleanName)) {
+      alert('Account names must be 3–20 characters and contain letters or numbers only.');
+      return;
+    }
     const next = { ...settings };
     if (setupKey.trim()) next.key = setupKey.trim();
     setSettings(next);
-    setAccount({ name: setupName.trim(), setupDone: true });
+    setAccount({ name: cleanName, setupDone: true });
   };
 
   const resetAll = () => {
@@ -190,12 +208,39 @@ export default function App() {
     setAccount({ name: '', setupDone: false });
     setSessions([]);
     setSettings(DEFAULTS);
-    setSkills(['web', 'api']);
+    setSkills(DEFAULT_SKILLS);
     setActiveId(null);
     setOpenFile(null);
     setView('chat');
     setSetupName('');
     setSetupKey('');
+  };
+
+  const askWhileWorking = async () => {
+    const question = quickInput.trim();
+    if (!question || quickBusy) return;
+    setQuickInput('');
+    setQuickMessages((items) => [...items, { role: 'user', content: question }]);
+    setQuickBusy(true);
+    try {
+      const response = await fetch(`${settings.base.replace(/\\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.key}` },
+        body: JSON.stringify({
+          model: currentModel,
+          stream: false,
+          messages: [
+            { role: 'system', content: 'You are Xoder’s quick assistant alongside a separate coding task. Answer short questions directly. You cannot inspect live tool state; if asked what Xoder is doing, summarize the latest activity items supplied below and be honest about uncertainty.' },
+            { role: 'user', content: `Current task activity:\n${(sessions.find((s) => s.id === busySessionId)?.activity ?? []).slice(-8).map((item) => item.kind === 'tool' ? toolLabel(item.call, item.result) : item.kind === 'text' ? item.text : item.kind === 'user' ? item.text : item.kind === 'error' ? item.text : '').join('\n')}\n\nQuestion: ${question}` },
+          ],
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error?.message || `API ${response.status}`);
+      setQuickMessages((items) => [...items, { role: 'assistant', content: data.choices?.[0]?.message?.content || 'No response.' }]);
+    } catch (error) {
+      setQuickMessages((items) => [...items, { role: 'assistant', content: `Quick ask failed: ${(error as Error).message}` }]);
+    } finally { setQuickBusy(false); }
   };
 
   const send = async (text: string) => {
@@ -239,7 +284,7 @@ export default function App() {
     const ac = new AbortController();
     abortRef.current = ac;
 
-    const skillHint = skills.length > 0 ? `\nPreferred skills: ${skills.join(', ')}.` : '';
+    const skillHint = skills.length > 0 ? `\n\nActive skills:\n${skills.map((s) => `## ${s.name}\n${s.description}\n${s.instruction}`).join('\n\n')}` : '';
 
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
@@ -328,14 +373,15 @@ export default function App() {
 
             <div className="space-y-4 bg-panel border border-edge rounded-2xl p-5">
               <label className="block space-y-1.5">
-                <span className="text-sm text-dim">Your name</span>
+                <span className="text-sm text-dim">Account name</span>
+                <span className="text-xs text-dim">3–20 letters or numbers. No spaces or symbols.</span>
                 <input
                   autoFocus
                   value={setupName}
                   onChange={(e) => setSetupName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && finishSetup()}
                   className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
-                  placeholder="e.g. Viper"
+                  placeholder="e.g. Coder24"
                 />
               </label>
               <label className="block space-y-1.5">
@@ -408,13 +454,39 @@ export default function App() {
             </button>
           )}
 
-          <button
-            title="Create folder (choose a workspace if needed)"
-            onClick={newFolder}
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-forge hover:bg-edge/50 transition"
-          >
-            <IconPlus />
-          </button>
+          <div className="relative">
+            <button
+              title="Create something"
+              onClick={() => setPlusOpen((v) => !v)}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition ${plusOpen ? 'bg-forge text-ink rotate-45' : 'text-dim hover:text-forge hover:bg-edge/50'}`}
+            ><IconPlus /></button>
+            {plusOpen && (
+              <div className="absolute left-12 bottom-0 z-50 w-56 rounded-xl border border-edge bg-[#15151f] p-1.5 shadow-2xl animate-pop">
+                {[
+                  ['New session', () => newSession()],
+                  ['New file', async () => {
+                    if (!workspace || !window.xoder) return;
+                    const name = prompt('File name (relative to Xoder workspace)');
+                    if (!name?.trim()) return;
+                    const root = workspace.replace(/[\\/]$/, '');
+                    const full = root + (root.includes('\\\\') ? '\\\\' : '/') + name.trim();
+                    const result = await window.xoder.createFile(full);
+                    if (!result.ok) alert(result.error || 'Could not create file.');
+                    else { setFileRefresh((n) => n + 1); setView('files'); }
+                  }],
+                  ['New folder', () => newFolder()],
+                  ['Choose workspace', async () => {
+                    const picked = await window.xoder?.selectFolder();
+                    if (picked?.ok && picked.path) setWorkspace(picked.path);
+                  }],
+                  ['Open Files', () => setView('files')],
+                ].map(([label, action]) => (
+                  <button key={label as string} onClick={() => { setPlusOpen(false); void (action as () => void)(); }}
+                    className="w-full text-left px-3 py-2.5 rounded-lg text-sm text-fog hover:bg-forge/10 hover:text-forge transition">{label as string}</button>
+                ))}
+              </div>
+            )}
+          </div>
           <button
             title="New session"
             onClick={newSession}
@@ -592,7 +664,7 @@ export default function App() {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     rows={2}
-                    placeholder="Describe what to build…"
+                    placeholder="Ask Xoder to build, change, or explain something…"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
@@ -623,6 +695,26 @@ export default function App() {
                     </button>
                   )}
                 </form>
+                {busy && (
+                  <form onSubmit={(e) => { e.preventDefault(); void askWhileWorking(); }}
+                    className="max-w-2xl mx-auto mt-2 flex items-center gap-2 rounded-xl border border-forge/20 bg-forge/[0.04] p-2">
+                    <span className="text-[10px] uppercase tracking-wider text-forge font-semibold shrink-0">Quick ask</span>
+                    <input value={quickInput} onChange={(e) => setQuickInput(e.target.value)}
+                      placeholder="Ask what Xoder is doing, or ask a quick question…"
+                      className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-xs outline-none placeholder:text-dim" />
+                    <button type="submit" disabled={!quickInput.trim() || quickBusy}
+                      className="rounded-lg bg-forge/15 px-3 py-1.5 text-xs font-semibold text-forge disabled:opacity-40">
+                      {quickBusy ? '…' : 'Ask'}
+                    </button>
+                  </form>
+                )}
+                {quickMessages.length > 0 && (
+                  <div className="max-w-2xl mx-auto mt-2 w-full space-y-1.5">
+                    {quickMessages.slice(-4).map((m, i) => (
+                      <div key={i} className={`rounded-lg px-3 py-2 text-xs ${m.role === 'user' ? 'bg-edge/70 ml-10' : 'bg-panel border border-edge/60 mr-10 text-dim'}`}>{m.content}</div>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}
