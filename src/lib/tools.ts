@@ -1,5 +1,18 @@
 /** Tool definitions + executor for the Xoder agent */
 
+// Track live shell commands independently of AbortSignal so Stop can issue
+// an immediate process-tree kill even while the agent is awaiting tool output.
+const activeCommandIds = new Set<string>();
+
+export async function stopActiveCommands(): Promise<void> {
+  const api = window.xoder;
+  if (!api?.isElectron) return;
+  const ids = [...activeCommandIds];
+  await Promise.all(ids.map(async (id) => {
+    try { await api.killExec(id); } catch { /* The process may have exited already. */ }
+  }));
+}
+
 export type ToolName =
   | 'list_dir'
   | 'read_file'
@@ -249,9 +262,11 @@ export async function executeTool(
         const unsubscribe = api.onExecOutput?.((event) => {
           if (event.requestId === call.id) onOutput?.(event.text);
         });
+        activeCommandIds.add(call.id);
         try {
           res = await api.exec(call.args.command || '', cmdCwd, shell, call.id);
         } finally {
+          activeCommandIds.delete(call.id);
           unsubscribe?.();
           signal?.removeEventListener('abort', stopCommand);
         }
