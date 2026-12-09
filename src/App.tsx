@@ -488,6 +488,10 @@ export default function App() {
         { open: '<xoder-skill>', close: '</xoder-skill>', kind: 'skill' as const },
       ];
       let visible = '';
+      const flushVisible = () => {
+        if (visible.trim()) act.push({ kind: 'text', text: visible });
+        visible = '';
+      };
       while (pendingAgentText) {
         const lower = pendingAgentText.toLowerCase();
         const found = markers
@@ -509,9 +513,11 @@ export default function App() {
             visible += keep ? pendingAgentText.slice(0, -keep) : pendingAgentText;
             pendingAgentText = keep ? pendingAgentText.slice(-keep) : '';
           }
+          flushVisible();
           break;
         }
         if (found.index > 0) visible += pendingAgentText.slice(0, found.index);
+        flushVisible();
         const bodyStart = found.index + found.marker.open.length;
         const closeIndex = lower.indexOf(found.marker.close, bodyStart);
         if (closeIndex < 0) {
@@ -540,7 +546,7 @@ export default function App() {
         }
         pendingAgentText = pendingAgentText.slice(closeIndex + found.marker.close.length);
       }
-      if (visible.trim()) act.unshift({ kind: 'text', text: visible });
+      flushVisible();
       if (act.length) {
         patchSession(sid, (sessionState) => {
           const next = [...sessionState.activity];
