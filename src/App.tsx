@@ -147,6 +147,17 @@ export default function App() {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activity.length, busy]);
 
+  useEffect(() => {
+    if (!resizingConversations) return;
+    const move = (event: MouseEvent) => setConversationWidth(Math.min(460, Math.max(200, event.clientX - 56)));
+    const stop = () => setResizingConversations(false);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', stop);
+    return () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', stop); };
+  }, [resizingConversations]);
+
+  useEffect(() => { quickEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [quickMessages, quickOpen]);
+
   const patchSession = useCallback(
     (id: string, fn: (s: Session) => Session) => {
       setSessions((all) => all.map((s) => (s.id === id ? fn(s) : s)));
@@ -541,7 +552,7 @@ export default function App() {
         </nav>
 
         {view === 'chat' && (
-          <aside className="w-64 shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12]">
+          <aside style={{ width: conversationWidth }} className="shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12]">
             <div className="p-4 border-b border-edge/40 space-y-3">
               <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Conversations</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.length}</span></div>
               <button onClick={newSession} className="w-full py-2.5 rounded-xl bg-forge text-ink text-sm font-semibold hover:brightness-110 shadow-lg shadow-forge/10">＋ New session</button>
@@ -578,6 +589,7 @@ export default function App() {
               ))}
             </div>
           </aside>
+          <div onMouseDown={() => setResizingConversations(true)} title="Drag to resize conversations" className="w-1 shrink-0 cursor-col-resize hover:bg-forge/50 active:bg-forge/70 transition-colors" />
         )}
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -632,6 +644,7 @@ export default function App() {
             <>
               <div className="h-10 shrink-0 border-b border-edge/40 flex items-center gap-3 px-4 bg-[#0c0c12]">
                 <span className="text-sm text-dim">Hi, {account.name}</span>
+                <button onClick={() => setQuickOpen((v) => !v)} className="inline-flex items-center gap-2 rounded-lg border border-edge px-2.5 py-1.5 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
                 {busy && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
                     <IconSpinner className="animate-spin" />
@@ -733,30 +746,32 @@ export default function App() {
                     </button>
                   )}
                 </form>
-                {busy && (
-                  <form onSubmit={(e) => { e.preventDefault(); void askWhileWorking(); }}
-                    className="max-w-2xl mx-auto mt-2 flex items-center gap-2 rounded-xl border border-forge/20 bg-forge/[0.04] p-2">
-                    <span className="text-[10px] uppercase tracking-wider text-forge font-semibold shrink-0">Quick ask</span>
-                    <input value={quickInput} onChange={(e) => setQuickInput(e.target.value)}
-                      placeholder="Ask what Xoder is doing, or ask a quick question…"
-                      className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-xs outline-none placeholder:text-dim" />
-                    <button type="submit" disabled={!quickInput.trim() || quickBusy}
-                      className="rounded-lg bg-forge/15 px-3 py-1.5 text-xs font-semibold text-forge disabled:opacity-40">
-                      {quickBusy ? '…' : 'Ask'}
-                    </button>
-                  </form>
-                )}
-                {quickMessages.length > 0 && (
-                  <div className="max-w-2xl mx-auto mt-2 w-full space-y-1.5">
-                    {quickMessages.slice(-4).map((m, i) => (
-                      <div key={i} className={`rounded-lg px-3 py-2 text-xs ${m.role === 'user' ? 'bg-edge/70 ml-10' : 'bg-panel border border-edge/60 mr-10 text-dim'}`}>{m.content}</div>
-                    ))}
-                  </div>
-                )}
+
               </div>
             </>
           )}
         </div>
+        {quickOpen && (
+          <aside className="w-[340px] max-w-[42vw] shrink-0 border-l border-edge/50 bg-[#0b0b12] flex flex-col min-h-0 animate-pop">
+            <div className="h-12 px-4 flex items-center gap-2 border-b border-edge/50">
+              <div className="w-7 h-7 rounded-lg bg-forge/15 text-forge flex items-center justify-center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2"/></svg></div>
+              <div className="flex-1 min-w-0"><p className="text-sm font-semibold">Quick Assistant</p><p className="text-[10px] text-dim">Independent chat · no tools or file access</p></div>
+              <button onClick={() => setQuickOpen(false)} title="Close panel" className="w-8 h-8 rounded-lg text-dim hover:text-fog hover:bg-edge/60">×</button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+              {quickMessages.length === 0 && <div className="pt-10 px-3 text-center"><div className="w-12 h-12 mx-auto rounded-2xl bg-forge/10 text-forge flex items-center justify-center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6"/></svg></div><h3 className="font-semibold mt-4">Ask me anything</h3><p className="text-xs text-dim mt-2 leading-relaxed">A lightweight assistant for questions, ideas and explanations. It works whether the main agent is busy or idle.</p></div>}
+              {quickMessages.map((m, index) => <div key={index} className={m.role === 'user' ? 'ml-5 rounded-2xl rounded-br-sm bg-forge/15 border border-forge/15 px-3 py-2.5 text-sm' : 'mr-3 rounded-2xl rounded-bl-sm bg-panel border border-edge px-3 py-2.5 text-sm prose-x'}>{m.role === 'assistant' ? <ReactMarkdown>{m.content}</ReactMarkdown> : m.content}</div>)}
+              {quickBusy && <div className="text-xs text-forge flex items-center gap-2"><IconSpinner className="animate-spin"/>Thinking…</div>}
+              <div ref={quickEndRef}/>
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); void askWhileWorking(); }} className="p-3 border-t border-edge/50">
+              <div className="rounded-xl border border-edge bg-ink p-2 focus-within:border-forge/60">
+                <textarea value={quickInput} onChange={(e) => setQuickInput(e.target.value)} rows={3} placeholder="Ask a quick question…" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void askWhileWorking(); } }} className="w-full bg-transparent resize-none outline-none text-sm px-1 py-1"/>
+                <div className="flex items-center justify-between"><span className="text-[10px] text-dim">Enter to send · Shift+Enter for newline</span><button type="submit" disabled={!quickInput.trim() || quickBusy} className="rounded-lg bg-forge px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">Send</button></div>
+              </div>
+            </form>
+          </aside>
+        )}
       </div>
     </div>
   );
