@@ -51,7 +51,7 @@ function readBrowserState() {
           id: tab.id,
           url: tab.url === 'about:blank' && (!tab.title || tab.title === 'New tab') ? START_URL : tab.url,
           title: typeof tab.title === 'string' && tab.title.trim() ? tab.title : 'New tab',
-          initialUrl: typeof tab.initialUrl === 'string' ? tab.initialUrl : (tab.url === 'about:blank' ? START_URL : tab.url),
+          initialUrl: tab.url === 'about:blank' ? START_URL : tab.url,
         }));
       if (valid.length) tabs = valid;
     }
