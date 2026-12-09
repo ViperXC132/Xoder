@@ -194,6 +194,7 @@ ipcMain.handle('shell:exec', (_e, command, cwd, shellType = 'cmd', requestId) =>
     };
 
     let child = launch(false);
+    let activeChild = child;
     if (requestId) runningCommands.set(requestId, child);
     let stdout = '';
     let stderr = '';
@@ -219,11 +220,12 @@ ipcMain.handle('shell:exec', (_e, command, cwd, shellType = 'cmd', requestId) =>
     child.once('error', (err) => {
       if (!settled && isWin && (shellType === 'pwsh' || shellType === 'powershell') && err.code === 'ENOENT') {
         child = launch(true);
+        activeChild = child;
         if (requestId) runningCommands.set(requestId, child);
         child.stdout?.on('data', (chunk) => sendOutput('stdout', chunk));
         child.stderr?.on('data', (chunk) => sendOutput('stderr', chunk));
         child.once('error', (fallbackError) => finish({ ok: false, code: 1, stderr: stderr || fallbackError.message }));
-        child.once('close', (code) => finish({ ok: code === 0, code: code ?? 1 }));
+        child.once('close', (code) => { if (activeChild === child) finish({ ok: code === 0, code: code ?? 1 }); });
         return;
       }
       finish({ ok: false, code: 1, stderr: stderr || err.message });
