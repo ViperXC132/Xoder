@@ -27,6 +27,7 @@ interface XoderAPI {
   killExec: (requestId: string) => Promise<{ ok: boolean }>;
   onExecOutput: (cb: (event: { requestId: string; stream: 'stdout' | 'stderr'; text: string }) => void) => () => void;
   openExternal: (url: string) => Promise<{ ok: boolean }>;
+  onBrowserNewTab: (cb: (url: string) => void) => () => void;
   getPath: (name: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
 
   platform: string;
