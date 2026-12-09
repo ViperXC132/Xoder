@@ -353,6 +353,15 @@ export default function App() {
           ...s,
           activity: [...s.activity, { kind: 'tool', call: e.tool!, status: 'running' }],
         }));
+      } else if (e.type === 'tool_output' && e.tool && e.output) {
+        patchSession(sid, (s) => ({
+          ...s,
+          activity: s.activity.map((item) =>
+            item.kind === 'tool' && item.call.id === e.tool!.id && item.status === 'running'
+              ? { ...item, result: { id: e.tool!.id, name: e.tool!.name, ok: true, output: (item.result?.output || '') + e.output } }
+              : item
+          ),
+        }));
       } else if (e.type === 'tool_end' && e.tool && e.result) {
         patchSession(sid, (s) => ({
           ...s,
@@ -379,6 +388,7 @@ export default function App() {
           model: currentModel,
           autoApprove: settings.autoApprove,
           maxToolRounds: settings.maxToolRounds,
+          shell: settings.shell,
         },
         userMessage: q + skillHint,
         history,
@@ -606,11 +616,6 @@ export default function App() {
                 </div>
               ))}
             </div>
-            <div className="xoder-workspace-footer mx-3 mb-3 rounded-xl border border-edge/70 p-3">
-              <div className="flex items-center gap-2 mb-2"><span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,.45)]"/><span className="text-[10px] uppercase tracking-[.16em] text-dim font-semibold">Workspace ready</span></div>
-              <p className="text-xs font-medium text-fog truncate" title={workspace || 'Documents/Xoder'}>{workspace ? workspace.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : 'Documents / Xoder'}</p>
-              <p className="text-[10px] text-dim mt-1">Local project files</p>
-            </div>
           </aside>
           <div onMouseDown={() => setResizingConversations(true)} title="Drag to resize conversations" className="w-1 shrink-0 cursor-col-resize hover:bg-forge/50 active:bg-forge/70 transition-colors" />
           </>
@@ -667,7 +672,7 @@ export default function App() {
           {view === 'chat' && (
             <>
               <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]">
-                <div className="min-w-0"><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">XODER WORKSPACE</p><p className="text-sm font-semibold text-fog">Welcome back, {account.name}</p></div>
+                <div className="min-w-0"><p className="text-sm font-semibold text-fog">{session?.title || "New conversation"}</p><p className="text-[11px] text-dim">{account.name}</p></div>
                 <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
                 {busy && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
@@ -678,17 +683,7 @@ export default function App() {
                   </span>
                 )}
                 <div className="flex-1" />
-                {models.length > 0 && (
-                  <select
-                    value={currentModel}
-                    onChange={(e) => setModel(e.target.value)}
-                    className="bg-ink border border-edge rounded-md px-2 py-1 text-xs max-w-[200px]"
-                  >
-                    {models.map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
-                )}
+
               </div>
 
               <div className="xoder-chat-scroll flex-1 overflow-y-auto">
@@ -736,6 +731,15 @@ export default function App() {
                   }}
                   className="xoder-composer max-w-3xl mx-auto flex gap-3 items-end"
                 >
+                  {models.length > 0 && (
+                    <div className="flex items-center gap-2 px-2 pb-1">
+                      <span className="text-[10px] text-dim uppercase tracking-wider">Model</span>
+                      <select value={currentModel} onChange={(e) => setModel(e.target.value)} className="max-w-[280px] min-w-0 bg-transparent border-0 text-xs text-dim outline-none">
+                        {models.map((m) => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  <div className="flex gap-3 items-end">
                   <textarea
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
@@ -770,6 +774,7 @@ export default function App() {
                       Run
                     </button>
                   )}
+                  </div>
                 </form>
 
               </div>
