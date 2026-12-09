@@ -632,7 +632,7 @@ export default function App() {
   }
 
   return (
-    <div className="xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden">
+    <div className={`xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden ${isElectron ? 'electron-window' : ''}`}>
       <div className="flex-1 flex min-h-0">
         {(session || activePanel !== null || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
