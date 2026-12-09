@@ -33,7 +33,7 @@ type Settings = {
 type Account = { name: string; setupDone: boolean };
 type Skill = { id: string; name: string; description: string; instruction: string };
 const DEFAULT_SKILLS: Skill[] = [
-  { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked, design and create a reusable skill with clear triggers, steps, constraints, and examples.' },
+  { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked to create a skill, design a reusable playbook with a concise name, description and detailed instruction. At the end of your final response, emit exactly one machine-readable block in this format: <xoder-skill>{\"name\":\"Skill Name\",\"description\":\"Short description\",\"instruction\":\"Full reusable instructions\"}</xoder-skill>. The app automatically saves valid blocks as custom skills. Do not emit this block unless you have actually created a useful skill.' },
   { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding and computer tasks clearly.', instruction: 'Prefer simple, reliable solutions. Explain briefly, inspect before editing, and verify changes.' },
 ];
 
@@ -383,7 +383,20 @@ export default function App() {
         signal: ac.signal,
         onEvent,
       });
-      patchSession(sid, (s) => ({ ...s, messages: finalMessages }));
+      const skillBlock = selectedSkill?.id === 'skill-creator'
+        ? finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n').match(/<xoder-skill>\s*(\{[\s\S]*?\})\s*<\/xoder-skill>/i)
+        : null;
+      if (skillBlock) {
+        try {
+          const created = JSON.parse(skillBlock[1]) as { name?: string; description?: string; instruction?: string };
+          if (created.name && created.instruction && !skills.some((s) => s.name.toLowerCase() === created.name!.toLowerCase())) {
+            setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: created.name!, description: created.description || 'Created by Skill Creator', instruction: created.instruction! }]);
+          }
+        } catch { /* Invalid skill definitions are ignored. */ }
+        patchSession(sid, (s) => ({ ...s, messages: finalMessages, activity: s.activity.map((item) => item.kind === 'text' ? { ...item, text: item.text.replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : item).filter((item) => item.kind !== 'text' || item.text) }));
+      } else {
+        patchSession(sid, (s) => ({ ...s, messages: finalMessages }));
+      }
     } catch (err) {
       if (!ac.signal.aborted) {
         onEvent({ type: 'error', error: (err as Error).message });
