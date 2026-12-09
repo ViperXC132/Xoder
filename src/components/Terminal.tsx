@@ -15,6 +15,7 @@ export default function Terminal({ cwd }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tabsRef = useRef<TerminalTab[]>([]);
+  const startingRef = useRef(false);
   tabsRef.current = tabs;
 
   const patchTab = useCallback((id: string, patch: Partial<TerminalTab>) => {
@@ -26,11 +27,19 @@ export default function Terminal({ cwd }: Props) {
 
   const createTab = useCallback(async (shell: Shell = 'pwsh') => {
     const api = window.xoder;
-    if (!api?.startTerminal) return;
+    if (!api?.startTerminal || startingRef.current) return;
+    startingRef.current = true;
     const id = makeId();
     setStarting(true);
-    const result = await api.startTerminal(id, shell, cwd);
-    setStarting(false);
+    let result: { ok: boolean; error?: string };
+    try {
+      result = await api.startTerminal(id, shell, cwd);
+    } catch (error) {
+      result = { ok: false, error: error instanceof Error ? error.message : 'Could not start shell.' };
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
     const title = shell === 'cmd' ? 'Command Prompt' : 'PowerShell';
     const line: TerminalLine = result.ok
       ? { stream: 'system', text: 'Xoder terminal · ' + cwd }
