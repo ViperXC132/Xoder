@@ -37,6 +37,8 @@ export interface ToolResult {
   output: string;
   exitCode?: number;
   durationMs?: number;
+  filePath?: string;
+  fileContent?: string;
 }
 
 export const TOOL_DEFINITIONS = [
