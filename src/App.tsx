@@ -166,6 +166,8 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [model, setModel] = useState('');
   const [mode, setMode] = useState<'build' | 'plan' | 'ask' | 'debug' | 'review' | 'explain'>('build');
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
@@ -873,19 +875,16 @@ export default function App() {
                   {models.length > 0 && (
                     <div className="flex items-center gap-2 px-2 pb-1 flex-wrap">
                       <span className="text-[10px] text-dim uppercase tracking-wider">Mode</span>
-                      <select aria-label="AI mode" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className="max-w-[150px] min-w-0 bg-transparent border-0 text-xs text-forge outline-none">
-                        <option value="build">Build</option>
-                        <option value="plan">Plan</option>
-                        <option value="ask">Ask</option>
-                        <option value="debug">Debug</option>
-                        <option value="review">Review</option>
-                        <option value="explain">Explain</option>
-                      </select>
+                      <div className="relative">
+                        <button type="button" aria-expanded={modeMenuOpen} onClick={() => { setModeMenuOpen((open) => !open); setModelMenuOpen(false); }} className="rounded-lg border border-edge bg-[#17191e] px-3 py-1.5 text-xs text-fog hover:bg-[#22252c]">{mode[0].toUpperCase() + mode.slice(1)} <span className="ml-2 text-dim">⌄</span></button>
+                        {modeMenuOpen && <div className="absolute bottom-full left-0 z-40 mb-2 w-44 rounded-xl border border-edge bg-[#15171c] p-1 shadow-2xl">{(['build','plan','ask','debug','review','explain'] as const).map((item) => <button key={item} type="button" onClick={() => { setMode(item); setModeMenuOpen(false); }} className={'block w-full rounded-lg px-3 py-2 text-left text-xs capitalize ' + (mode === item ? 'bg-[#292c34] text-white' : 'text-dim hover:bg-[#22252c] hover:text-white')}>{item}</button>)}</div>}
+                      </div>
                       {models.length > 0 && <>
                         <span className="text-[10px] text-dim uppercase tracking-wider ml-2">Model</span>
-                        <select aria-label="AI model" value={currentModel} onChange={(e) => setModel(e.target.value)} className="max-w-[280px] min-w-0 bg-transparent border-0 text-xs text-dim outline-none">
-                          {models.map((m) => <option key={m} value={m}>{m}</option>)}
-                        </select>
+                        <div className="relative">
+                          <button type="button" aria-expanded={modelMenuOpen} onClick={() => { setModelMenuOpen((open) => !open); setModeMenuOpen(false); }} className="max-w-[260px] truncate rounded-lg border border-edge bg-[#17191e] px-3 py-1.5 text-xs text-fog hover:bg-[#22252c]">{currentModel || 'Select model'} <span className="ml-2 text-dim">⌄</span></button>
+                          {modelMenuOpen && <div className="absolute bottom-full left-0 z-40 mb-2 max-h-64 w-72 overflow-y-auto rounded-xl border border-edge bg-[#15171c] p-1 shadow-2xl">{models.map((item) => <button key={item} type="button" onClick={() => { setModel(item); setModelMenuOpen(false); }} className={'block w-full rounded-lg px-3 py-2 text-left text-xs ' + (currentModel === item ? 'bg-[#292c34] text-white' : 'text-dim hover:bg-[#22252c] hover:text-white')}>{item}</button>)}</div>}
+                        </div>
                       </>}
                     </div>
                   )}
