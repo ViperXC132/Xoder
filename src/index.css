@@ -597,3 +597,23 @@ body, .xoder-shell { background: #090a0c !important; }
 .xoder-shell .xoder-new-session, .xoder-shell .xoder-run-button { background: #d9dbe1 !important; color: #111216 !important; }
 .xoder-shell .xoder-new-session:hover, .xoder-shell .xoder-run-button:hover:not(:disabled) { background: #f0f1f4 !important; }
 .xoder-shell .xoder-center-brand h1 { color: #f4f4f5 !important; }
+
+
+/* Fill the hidden Windows titlebar strip without moving or obscuring the window controls. */
+.electron-window .xoder-topbar {
+  margin-top: -32px;
+  height: 110px;
+  min-height: 110px;
+  padding-top: 32px;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 5;
+}
+.electron-window .xoder-topbar > div:last-child {
+  flex: 0 0 auto;
+}
+.electron-window .xoder-topbar > div:last-child button {
+  -webkit-app-region: no-drag;
+  position: relative;
+  z-index: 10;
+}
