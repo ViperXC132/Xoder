@@ -15,56 +15,15 @@ export default function TitleBar() {
   if (!isElectron) return null;
 
   return (
-    <div
-      className="h-9 flex items-center select-none bg-[#0d0d14]/95 border-b border-edge/60 backdrop-blur-md"
-      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-    >
-      <div className="flex items-center gap-2 pl-3 pr-4">
-        <div className="w-5 h-5 rounded-md bg-forge flex items-center justify-center text-ink">
-          <IconX className="w-3 h-3" />
-        </div>
-        <span className="text-sm font-bold tracking-tight text-fog/90">
-          Xoder<span className="text-forge">.</span>
-        </span>
-      </div>
-
-      <div className="flex-1" />
-
-      <div className="flex h-full" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        <button
-          onClick={() => window.xoder?.minimize()}
-          className="w-11 h-full flex items-center justify-center text-dim hover:bg-white/5 hover:text-fog transition-colors"
-          aria-label="Minimize"
-        >
-          <svg width="10" height="1" viewBox="0 0 10 1" aria-hidden focusable="false">
-            <rect width="10" height="1" fill="currentColor" />
-          </svg>
-        </button>
-        <button
-          onClick={() => window.xoder?.maximize()}
-          className="w-11 h-full flex items-center justify-center text-dim hover:bg-white/5 hover:text-fog transition-colors"
-          aria-label={maximized ? 'Restore' : 'Maximize'}
-        >
-          {maximized ? (
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden focusable="false">
-              <path d="M2 0h8v8M0 2h8v8" />
-            </svg>
-          ) : (
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden focusable="false">
-              <rect x="0.5" y="0.5" width="9" height="9" />
-            </svg>
-          )}
-        </button>
-        <button
-          onClick={() => window.xoder?.close()}
-          className="w-11 h-full flex items-center justify-center text-dim hover:bg-red-500/90 hover:text-white transition-colors"
-          aria-label="Close"
-        >
-          <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2" aria-hidden focusable="false">
-            <path d="M1 1l8 8M9 1L1 9" />
-          </svg>
-        </button>
-      </div>
+    <div className="flex h-10 items-center justify-end gap-1 px-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+      <button onClick={() => window.xoder?.minimize()} className="flex h-9 w-10 items-center justify-center rounded-md text-[#a1a1aa] hover:bg-white/10 hover:text-white" aria-label="Minimize">
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="M1 5h8" stroke="currentColor" strokeWidth="1.2"/></svg>
+      </button>
+      <button onClick={() => window.xoder?.maximize()} className="flex h-9 w-10 items-center justify-center rounded-md text-[#a1a1aa] hover:bg-white/10 hover:text-white" aria-label={maximized ? 'Restore' : 'Maximize'}>
+        {maximized ? <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="M3 1h8v8M1 3h8v8H1z"/></svg> : <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><rect x=".5" y=".5" width="9" height="9"/></svg>}
+      </button>
+      <button onClick={() => window.xoder?.close()} className="flex h-9 w-10 items-center justify-center rounded-md text-[#a1a1aa] hover:bg-red-500 hover:text-white" aria-label="Close">
+        <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.2" aria-hidden><path d="M1 1l8 8M9 1L1 9"/></svg>
+      </button>
     </div>
-  );
-}
+  );}
