@@ -3,10 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 type Shell = 'cmd' | 'pwsh';
 type TerminalLine = { stream: 'stdin' | 'stdout' | 'stderr' | 'system'; text: string };
 type TerminalTab = { id: string; shell: Shell; title: string; lines: TerminalLine[]; history: string[]; alive: boolean };
-interface Props { cwd: string; onCwdChange?: (cwd: string) => void; active?: boolean; }
+interface Props { cwd: string; onCwdChange?: (cwd: string) => void; isOpen?: boolean; }
 const makeId = () => 'terminal-' + crypto.randomUUID();
 
-export default function Terminal({ cwd, active = false }: Props) {
+export default function Terminal({ cwd, isOpen = false }: Props) {
   const [tabs, setTabs] = useState<TerminalTab[]>([]);
   const [activeId, setActiveId] = useState('');
   const [input, setInput] = useState('');
@@ -57,9 +57,9 @@ export default function Terminal({ cwd, active = false }: Props) {
       appendLine(event.terminalId, { stream: event.stream, text: event.text });
       if (event.closed) patchTab(event.terminalId, { alive: false });
     });
-    if (active && !tabsRef.current.length) void createTab('pwsh');
+    if (isOpen && !tabsRef.current.length) void createTab('pwsh');
     return () => unsubscribe();
-  }, [active, appendLine, createTab, patchTab]);
+  }, [isOpen, appendLine, createTab, patchTab]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'auto' }); }, [tabs, activeId]);
   const active = tabs.find((tab) => tab.id === activeId) || tabs[0];
