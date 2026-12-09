@@ -27,6 +27,10 @@ interface XoderAPI {
   killExec: (requestId: string) => Promise<{ ok: boolean }>;
   onExecOutput: (cb: (event: { requestId: string; stream: 'stdout' | 'stderr'; text: string }) => void) => () => void;
   openExternal: (url: string) => Promise<{ ok: boolean }>;
+  startTerminal: (terminalId: string, shellType: 'cmd' | 'pwsh', cwd: string) => Promise<{ ok: boolean; pid?: number; error?: string }>;
+  writeTerminal: (terminalId: string, data: string) => Promise<{ ok: boolean; error?: string }>;
+  closeTerminal: (terminalId: string) => Promise<{ ok: boolean }>;
+  onTerminalOutput: (cb: (event: { terminalId: string; stream: 'stdout' | 'stderr' | 'system'; text: string; closed?: boolean }) => void) => () => void;
   onBrowserNewTab: (cb: (url: string) => void) => () => void;
   getPath: (name: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
 

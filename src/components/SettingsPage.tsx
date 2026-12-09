@@ -54,7 +54,7 @@ export default function SettingsPage({ settings, onChange, onResetAll }: Props) 
         <label className="block space-y-1.5"><span className="text-xs text-dim">Default shell</span><select value={settings.shell} onChange={(e)=>set({shell:e.target.value as 'cmd'|'pwsh'})} className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"><option value="cmd">Command Prompt</option><option value="pwsh">PowerShell</option></select></label>
       </section>
       <section className="xoder-settings-card xoder-danger-card rounded-2xl border border-red-500/20 bg-red-500/[.03] p-5 space-y-3"><h2 className="font-semibold">Reset local data</h2><p className="text-sm text-dim">Permanently clear account, sessions, settings and custom skills from this device.</p><button onClick={handleReset} className="rounded-xl border border-red-500/40 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10">Reset all data</button></section>
-      <p className="text-xs text-dim">Xoder v3 · API keys are stored locally on this device.</p>
+      <p className="text-xs text-dim">Xoder 4.0 · API keys and workspace data are stored locally on this device.</p>
     </div>
   </div>;
 }

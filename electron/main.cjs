@@ -5,6 +5,7 @@ const fsSync = require('fs');
 const { spawn } = require('child_process');
 const Database = require('better-sqlite3');
 const runningCommands = new Map();
+const terminalProcesses = new Map();
 
 let mainWindow = null;
 
@@ -386,6 +387,42 @@ ipcMain.handle('shell:kill', (_e, requestId) => {
   }
 });
 
+ipcMain.handle('terminal:start', (_event, terminalId, shellType = 'pwsh', cwd) => {
+  try {
+    if (typeof terminalId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(terminalId)) throw new Error('Invalid terminal id');
+    if (terminalProcesses.has(terminalId)) throw new Error('Terminal already exists');
+    const isWin = process.platform === 'win32';
+    const workingDirectory = cwd && fsSync.existsSync(cwd) ? cwd : app.getPath('documents');
+    let executable, args;
+    if (isWin && shellType === 'cmd') { executable = process.env.ComSpec || 'cmd.exe'; args = ['/d', '/q', '/k']; }
+    else if (isWin) { executable = 'powershell.exe'; args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command', '-']; }
+    else { executable = process.env.SHELL || '/bin/bash'; args = ['--noprofile', '--norc', '-i']; }
+    const child = spawn(executable, args, { cwd: workingDirectory, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    terminalProcesses.set(terminalId, { child, terminalId });
+    const send = (stream, chunk) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('terminal:output', { terminalId, stream, text: chunk.toString() }); };
+    child.stdout.on('data', (chunk) => send('stdout', chunk));
+    child.stderr.on('data', (chunk) => send('stderr', chunk));
+    child.once('error', (error) => { terminalProcesses.delete(terminalId); if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('terminal:output', { terminalId, stream: 'stderr', text: error.message, closed: true }); });
+    child.once('close', (code) => { terminalProcesses.delete(terminalId); if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('terminal:output', { terminalId, stream: 'system', text: '\r\n[Process exited with code ' + (code ?? 0) + ']\r\n', closed: true }); });
+    return { ok: true, pid: child.pid };
+  } catch (error) { return { ok: false, error: error.message }; }
+});
+
+ipcMain.handle('terminal:write', (_event, terminalId, data) => {
+  const record = terminalProcesses.get(terminalId);
+  if (!record || record.child.killed || !record.child.stdin.writable) return { ok: false, error: 'Terminal is not running' };
+  try { record.child.stdin.write(String(data)); return { ok: true }; }
+  catch (error) { return { ok: false, error: error.message }; }
+});
+
+ipcMain.handle('terminal:close', (_event, terminalId) => {
+  const record = terminalProcesses.get(terminalId);
+  if (!record) return { ok: true };
+  terminalProcesses.delete(terminalId);
+  try { if (process.platform === 'win32' && record.child.pid) spawn('taskkill', ['/pid', String(record.child.pid), '/T', '/F'], { windowsHide: true }); else record.child.kill('SIGTERM'); }
+  catch { try { record.child.kill('SIGKILL'); } catch {} }
+  return { ok: true };
+});
 ipcMain.handle('shell:openExternal', async (_e, url) => {
   await shell.openExternal(url);
   return { ok: true };
@@ -404,5 +441,6 @@ if (hasSingleInstance) app.whenReady().then(() => {
   catch (error) { console.error('[Xoder database initialization failed]', error); }
   createWindow();
 });
+app.on('before-quit', () => { for (const [id, record] of terminalProcesses) { terminalProcesses.delete(id); try { record.child.kill(); } catch {} } });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

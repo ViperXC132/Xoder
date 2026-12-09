@@ -154,7 +154,7 @@ export async function runAgent(opts: {
   const messages: AgentMessage[] = [
     {
       role: 'system',
-      content: xoderSystemPrompt + `\n\nCurrent workspace: ${currentCwd}\n${modeInstructions[mode]}\nTool access for this message: ${toolsEnabled ? allowedToolNames.join(', ') : 'disabled'}. The selected mode rules override any conflicting general instruction above.`,
+      content: xoderSystemPrompt + `\n\nCurrent workspace: ${currentCwd}\n${modeInstructions[mode]}\nTool access for this message: ${toolsEnabled ? allowedToolNames.join(', ') : 'disabled'}. The selected mode rules override any conflicting general instruction above.\n\nCLARIFYING CHOICES: When a request genuinely needs the user to choose between a few materially different approaches, ask one concise question and include 2–6 clear options using exactly this machine-readable block: <xoder-options>{\"question\":\"Your question\",\"options\":[{\"label\":\"Option name\",\"description\":\"Short explanation\",\"value\":\"Exact answer to use\"}]}</xoder-options>. Do not use it for ordinary questions or when a sensible default is obvious. Never invent options that are not relevant.`,
     },
     ...history,
     { role: 'user', content: userMessage },
@@ -203,8 +203,8 @@ export async function runAgent(opts: {
 
     toolCalls = toolCalls.filter((call) => toolsEnabled && allowedToolNames.includes(call.name));
 
-    if (!toolCalls.length && response.content) {
-      toolCalls = parseXmlToolCalls(response.content);
+    if (!toolCalls.length && response.content && toolsEnabled) {
+      toolCalls = parseXmlToolCalls(response.content).filter((call) => allowedToolNames.includes(call.name));
     }
 
     if (response.content && !toolCalls.length) {

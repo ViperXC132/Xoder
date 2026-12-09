@@ -55,7 +55,8 @@ type ActivityItem =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; call: ToolCall; result?: ToolResult; status: 'running' | 'done' }
   | { kind: 'error'; text: string }
-  | { kind: 'user'; text: string };
+  | { kind: 'user'; text: string }
+  | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
 
 type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings' | 'terminal';
 
@@ -241,6 +242,42 @@ export default function App() {
     setOpenFile(null);
     setView('chat');
   };
+
+  const shortcutNewSession = useRef(newSession);
+  shortcutNewSession.current = newSession;
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) {
+        if (event.key === 'Escape') {
+          setSessionsOpen(false);
+          setActivePanel(null);
+          setQuickOpen(false);
+          setPlusOpen(false);
+        }
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (event.shiftKey && key === 'n') {
+        event.preventDefault();
+        shortcutNewSession.current();
+      } else if (key === 'p' && !event.shiftKey) {
+        event.preventDefault();
+        setSessionsOpen((open) => !open);
+      } else if (event.shiftKey && key === 't') {
+        event.preventDefault();
+        setView('chat');
+        setActivePanel('terminal');
+      } else if (key === ',') {
+        event.preventDefault();
+        setView('chat');
+        setActivePanel('settings');
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, []);
 
   const renameSession = (id: string, currentTitle: string) => {
     const nextTitle = window.prompt('Rename session', currentTitle);
@@ -449,13 +486,26 @@ export default function App() {
 
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
+        const choice = e.text.match(/<xoder-options>\s*([\s\S]*?)\s*<\/xoder-options>/i);
+        let parsed: { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] } | null = null;
+        if (choice) {
+          try { parsed = JSON.parse(choice[1]); } catch { parsed = null; }
+        }
+        const visibleText = choice ? e.text.replace(choice[0], '').trim() : e.text;
         patchSession(sid, (s) => {
           const act = [...s.activity];
-          const last = act[act.length - 1];
-          if (last?.kind === 'text') {
-            act[act.length - 1] = { kind: 'text', text: last.text + e.text };
-          } else {
-            act.push({ kind: 'text', text: e.text! });
+          if (visibleText) {
+            const last = act[act.length - 1];
+            if (last?.kind === 'text') act[act.length - 1] = { kind: 'text', text: last.text + visibleText };
+            else act.push({ kind: 'text', text: visibleText });
+          }
+          if (parsed && Array.isArray(parsed.options)) {
+            const options = parsed.options.slice(0, 8).map((option) => {
+              if (typeof option === 'string') return { label: option, value: option };
+              const label = String(option.label || option.value || '').trim();
+              return { label, description: option.description, value: String(option.value || label) };
+            }).filter((option) => option.label && option.value);
+            if (options.length) act.push({ kind: 'options', question: parsed.question || 'Choose an option', options });
           }
           return { ...s, activity: act };
         });
@@ -509,6 +559,7 @@ export default function App() {
         signal: ac.signal,
         onEvent,
       });
+      const cleanMessages = finalMessages.map((message) => message.role === 'assistant' ? { ...message, content: message.content.replace(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/gi, (_block, raw) => { try { const choice = JSON.parse(raw); return '\n\n[Clarification question: ' + String(choice.question || 'Choose an option') + ']'; } catch { return ''; } }).replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : message);
       const skillBlock = skillsToApply.some((skill) => skill.id === 'skill-creator')
         ? finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n').match(/<xoder-skill>\s*(\{[\s\S]*?\})\s*<\/xoder-skill>/i)
         : null;
@@ -519,9 +570,9 @@ export default function App() {
             setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: created.name!, description: created.description || 'Created by Skill Creator', instruction: created.instruction! }]);
           }
         } catch { /* Invalid skill definitions are ignored. */ }
-        patchSession(sid, (s) => ({ ...s, messages: finalMessages, activity: s.activity.map((item) => item.kind === 'text' ? { ...item, text: item.text.replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : item).filter((item) => item.kind !== 'text' || item.text) }));
+        patchSession(sid, (s) => ({ ...s, messages: cleanMessages, activity: s.activity.map((item) => item.kind === 'text' ? { ...item, text: item.text.replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : item).filter((item) => item.kind !== 'text' || item.text) }));
       } else {
-        patchSession(sid, (s) => ({ ...s, messages: finalMessages }));
+        patchSession(sid, (s) => ({ ...s, messages: cleanMessages }));
       }
     } catch (err) {
       if (!ac.signal.aborted) {
@@ -810,7 +861,10 @@ export default function App() {
                   )}
 
                   {activity.map((item, i) => (
-                    <Row key={i} item={item} />
+                    <Row key={i} item={item} onSelect={(value) => {
+                      if (activeId) patchSession(activeId, (s) => ({ ...s, activity: s.activity.map((entry, index) => index === i && entry.kind === 'options' ? { ...entry, selected: value } : entry) }));
+                      send(value);
+                    }} />
                   ))}
 
                   {busy && activeId === busySessionId && (
@@ -987,10 +1041,25 @@ export default function App() {
   );
 }
 
-function Row({ item }: { item: ActivityItem }) {
+function Row({ item, onSelect }: { item: ActivityItem; onSelect: (value: string) => void }) {
   if (item.kind === 'user') {
     return (
       <div className="ml-auto max-w-[85%] bg-edge rounded-2xl px-3.5 py-2 text-sm">{item.text}</div>
+    );
+  }
+  if (item.kind === 'options') {
+    return (
+      <div className="max-w-[92%] rounded-xl border border-edge bg-[#111319] p-3 space-y-3">
+        <p className="text-sm font-medium text-fog">{item.question}</p>
+        <div className="grid gap-2">
+          {item.options.map((option, index) => (
+            <button key={index} type="button" disabled={!!item.selected} onClick={() => onSelect(option.value)} className={'w-full text-left rounded-lg border px-3 py-2.5 transition ' + (item.selected === option.value ? 'border-forge/70 bg-forge/10' : item.selected ? 'border-edge/50 opacity-45 cursor-default' : 'border-edge/80 bg-ink/70 hover:border-forge/60 hover:bg-forge/5')}>
+              <span className="block text-sm text-fog">{option.label}{item.selected === option.value ? ' · Selected' : ''}</span>
+              {option.description && <span className="block text-xs text-dim mt-1">{option.description}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
     );
   }
   if (item.kind === 'error') {

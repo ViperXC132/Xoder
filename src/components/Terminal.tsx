@@ -1,170 +1,130 @@
-import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-interface Line {
-  type: 'in' | 'out' | 'err' | 'info';
-  text: string;
-}
+type Shell = 'cmd' | 'pwsh';
+type TerminalLine = { stream: 'stdin' | 'stdout' | 'stderr' | 'system'; text: string };
+type TerminalTab = { id: string; shell: Shell; title: string; lines: TerminalLine[]; history: string[]; alive: boolean };
+interface Props { cwd: string; onCwdChange?: (cwd: string) => void; }
+const makeId = () => 'terminal-' + crypto.randomUUID();
 
-interface Props {
-  cwd: string;
-  onCwdChange?: (cwd: string) => void;
-}
-
-export default function Terminal({ cwd, onCwdChange }: Props) {
-  const [lines, setLines] = useState<Line[]>([
-    { type: 'info', text: 'Xoder Terminal — CMD & PowerShell ready' },
-    { type: 'info', text: `cwd: ${cwd}` },
-  ]);
+export default function Terminal({ cwd }: Props) {
+  const [tabs, setTabs] = useState<TerminalTab[]>([]);
+  const [activeId, setActiveId] = useState('');
   const [input, setInput] = useState('');
-  const [shell, setShell] = useState<'cmd' | 'pwsh'>('cmd');
-  const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<string[]>([]);
-  const [histIdx, setHistIdx] = useState(-1);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [starting, setStarting] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const tabsRef = useRef<TerminalTab[]>([]);
+  tabsRef.current = tabs;
 
-  const isElectron = !!window.xoder?.isElectron;
+  const patchTab = useCallback((id: string, patch: Partial<TerminalTab>) => {
+    setTabs((current) => current.map((tab) => tab.id === id ? { ...tab, ...patch } : tab));
+  }, []);
+  const appendLine = useCallback((id: string, line: TerminalLine) => {
+    setTabs((current) => current.map((tab) => tab.id === id ? { ...tab, lines: [...tab.lines, line].slice(-5000) } : tab));
+  }, []);
+
+  const createTab = useCallback(async (shell: Shell = 'pwsh') => {
+    const api = window.xoder;
+    if (!api?.startTerminal) return;
+    const id = makeId();
+    setStarting(true);
+    const result = await api.startTerminal(id, shell, cwd);
+    setStarting(false);
+    const title = shell === 'cmd' ? 'Command Prompt' : 'PowerShell';
+    const line: TerminalLine = result.ok
+      ? { stream: 'system', text: 'Xoder terminal · ' + cwd }
+      : { stream: 'stderr', text: result.error || 'Could not start shell.' };
+    setTabs((current) => [...current, { id, shell, title, lines: [line], history: [], alive: result.ok }]);
+    setActiveId(id);
+    setInput('');
+    setHistoryIndex(-1);
+  }, [cwd]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [lines]);
+    const api = window.xoder;
+    if (!api?.onTerminalOutput) return;
+    const unsubscribe = api.onTerminalOutput((event) => {
+      appendLine(event.terminalId, { stream: event.stream, text: event.text });
+      if (event.closed) patchTab(event.terminalId, { alive: false });
+    });
+    if (!tabsRef.current.length) void createTab('pwsh');
+    return () => unsubscribe();
+  }, [appendLine, createTab, patchTab]);
 
-  const run = async (cmd: string) => {
-    const q = cmd.trim();
-    if (!q || busy || !window.xoder) return;
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'auto' }); }, [tabs, activeId]);
+  const active = tabs.find((tab) => tab.id === activeId) || tabs[0];
 
-    setLines((l) => [...l, { type: 'in', text: `${shell}> ${q}` }]);
+  const closeTab = async (id: string) => {
+    await window.xoder?.closeTerminal(id);
+    setTabs((current) => {
+      const next = current.filter((tab) => tab.id !== id);
+      if (activeId === id) setActiveId(next[next.length - 1]?.id || '');
+      return next;
+    });
+  };
+
+  const run = async () => {
+    const command = input;
+    if (!command.trim() || !active?.alive || !window.xoder?.writeTerminal) return;
+    appendLine(active.id, { stream: 'stdin', text: command });
+    patchTab(active.id, { history: [command, ...active.history.filter((item) => item !== command)].slice(0, 100) });
     setInput('');
-    setHistory((h) => [q, ...h.filter((x) => x !== q)].slice(0, 50));
-    setHistIdx(-1);
-    setBusy(true);
-
-    // Special local commands
-    if (q === 'cls' || q === 'clear') {
-      setLines([]);
-      setBusy(false);
-      return;
-    }
-    if (q.startsWith('cd ') || q === 'cd') {
-      const target = q.slice(3).trim() || (await window.xoder.getPath('home')).path || cwd;
-      // Try to change
-      const test = await window.xoder.listDir(target);
-      if (test.ok) {
-        onCwdChange?.(target);
-        setLines((l) => [...l, { type: 'info', text: `cwd → ${target}` }]);
-      } else {
-        setLines((l) => [...l, { type: 'err', text: test.error || 'Cannot change directory' }]);
-      }
-      setBusy(false);
-      return;
-    }
-
-    const res = await window.xoder.exec(q, cwd, shell);
-    if (res.stdout) setLines((l) => [...l, { type: 'out', text: res.stdout }]);
-    if (res.stderr) setLines((l) => [...l, { type: 'err', text: res.stderr }]);
-    if (!res.ok && !res.stdout && !res.stderr) {
-      setLines((l) => [...l, { type: 'err', text: `Command failed (code ${res.code})` }]);
-    }
-    setBusy(false);
+    setHistoryIndex(-1);
+    const result = await window.xoder.writeTerminal(active.id, command + '\n');
+    if (!result.ok) appendLine(active.id, { stream: 'stderr', text: result.error || 'Unable to write to terminal.' });
   };
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      run(input);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (history.length === 0) return;
-      const next = Math.min(histIdx + 1, history.length - 1);
-      setHistIdx(next);
-      setInput(history[next]);
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (histIdx <= 0) {
-        setHistIdx(-1);
-        setInput('');
-      } else {
-        const next = histIdx - 1;
-        setHistIdx(next);
-        setInput(history[next]);
-      }
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') { event.preventDefault(); void run(); }
+    if (event.key === 'ArrowUp' && active) {
+      event.preventDefault();
+      const next = Math.min(historyIndex + 1, active.history.length - 1);
+      if (next >= 0) { setHistoryIndex(next); setInput(active.history[next]); }
+    }
+    if (event.key === 'ArrowDown' && active) {
+      event.preventDefault();
+      const next = historyIndex - 1;
+      setHistoryIndex(next);
+      setInput(next < 0 ? '' : active.history[next]);
+    }
+    if (event.ctrlKey && event.key.toLowerCase() === 'l' && active) {
+      event.preventDefault();
+      patchTab(active.id, { lines: [] });
     }
   };
 
-  if (!isElectron) {
-    return (
-      <div className="p-4 text-sm text-dim h-full flex items-center justify-center">
-        Terminal requires the desktop app.
-      </div>
-    );
-  }
+  if (!window.xoder?.isElectron) return <div className="p-4 text-sm text-dim h-full flex items-center justify-center">Terminal requires the desktop app.</div>;
 
   return (
-    <div className="flex flex-col h-full bg-[#0a0a10] font-mono text-sm" onClick={() => inputRef.current?.focus()}>
-      {/* Shell switcher */}
-      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-edge/40 text-xs">
-        <span className="text-dim">Shell:</span>
-        <button
-          onClick={() => setShell('cmd')}
-          className={`px-2 py-0.5 rounded ${shell === 'cmd' ? 'bg-forge/20 text-forge' : 'text-dim hover:text-fog'}`}
-        >
-          CMD
-        </button>
-        <button
-          onClick={() => setShell('pwsh')}
-          className={`px-2 py-0.5 rounded ${shell === 'pwsh' ? 'bg-forge/20 text-forge' : 'text-dim hover:text-fog'}`}
-        >
-          PowerShell
-        </button>
-        <span className="ml-auto text-dim truncate max-w-[40%]" title={cwd}>{cwd}</span>
+    <div className="flex flex-col h-full min-h-0 bg-[#090a0e] font-mono text-xs" onClick={() => inputRef.current?.focus()}>
+      <div className="h-10 shrink-0 flex items-center gap-1 px-2 border-b border-edge/50 bg-[#101116]">
+        <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto">
+          {tabs.map((tab) => (
+            <div key={tab.id} className={'flex items-center gap-2 max-w-52 min-w-28 px-3 h-8 rounded-t-lg border border-b-0 cursor-pointer ' + (tab.id === active?.id ? 'bg-[#090a0e] border-edge text-fog' : 'border-transparent text-dim hover:bg-edge/40')} onClick={() => { setActiveId(tab.id); setHistoryIndex(-1); }} title={tab.title}>
+              <span className={'w-1.5 h-1.5 rounded-full ' + (tab.alive ? 'bg-emerald-400' : 'bg-red-400')} />
+              <span className="truncate">{tab.title}</span>
+              <button className="text-dim hover:text-red-400" onClick={(event) => { event.stopPropagation(); void closeTab(tab.id); }} title="Close terminal">×</button>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => void createTab('pwsh')} disabled={starting} className="h-7 px-2 rounded-md text-dim hover:text-forge hover:bg-edge/50" title="New PowerShell tab">＋</button>
+        <button onClick={() => void createTab('cmd')} disabled={starting} className="h-7 px-2 rounded-md text-dim hover:text-forge hover:bg-edge/50" title="New CMD tab">CMD</button>
       </div>
-
-      {/* Output */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-1">
-        {lines.map((line, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={
-              line.type === 'in' ? 'text-forge' :
-              line.type === 'err' ? 'text-red-400' :
-              line.type === 'info' ? 'text-dim' :
-              'text-fog/90 whitespace-pre-wrap'
-            }
-          >
-            {line.text}
-          </motion.div>
-        ))}
-        {busy && (
-          <div className="flex gap-1 items-center text-dim">
-            {[0, 1, 2].map((i) => (
-              <motion.span
-                key={i}
-                className="w-1.5 h-1.5 rounded-full bg-forge"
-                animate={{ opacity: [0.3, 1, 0.3] }}
-                transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }}
-              />
-            ))}
-          </div>
-        )}
+      <div className="h-9 shrink-0 flex items-center gap-3 px-3 border-b border-edge/40 text-[11px] text-dim">
+        <span className="text-forge">{active?.shell === 'cmd' ? 'CMD' : 'PowerShell'}</span>
+        <span className="truncate flex-1" title={cwd}>{cwd}</span>
+        <button onClick={() => active && patchTab(active.id, { lines: [] })} className="hover:text-fog">Clear</button>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1 select-text">
+        {!active && <div className="text-dim">Starting terminal…</div>}
+        {active?.lines.map((line, index) => <pre key={index} className={'m-0 whitespace-pre-wrap break-words ' + (line.stream === 'stdin' ? 'text-forge' : line.stream === 'stderr' ? 'text-red-400' : line.stream === 'system' ? 'text-dim' : 'text-fog/90')}>{line.text}</pre>)}
         <div ref={endRef} />
       </div>
-
-      {/* Input */}
-      <div className="flex items-center gap-2 px-3 py-2 border-t border-edge/40">
-        <span className="text-forge shrink-0">{shell}{'>'}</span>
-        <input
-          ref={inputRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          disabled={busy}
-          className="flex-1 bg-transparent outline-none text-fog placeholder:text-dim/50"
-          placeholder="Type a command…"
-          autoFocus
-        />
+      <div className="h-11 shrink-0 flex items-center gap-2 px-3 border-t border-edge/50 bg-[#101116]">
+        <span className="text-forge">{active?.shell === 'cmd' ? '>' : '❯'}</span>
+        <input ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} disabled={!active?.alive} className="flex-1 min-w-0 bg-transparent outline-none text-fog placeholder:text-dim/50" placeholder={active?.alive ? 'Enter command…' : 'Start a terminal tab to begin'} autoComplete="off" spellCheck={false} />
+        <span className="text-[10px] text-dim">Enter · ↑↓ history · Ctrl+L clear</span>
       </div>
     </div>
   );
