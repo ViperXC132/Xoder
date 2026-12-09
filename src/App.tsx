@@ -153,6 +153,9 @@ export default function App() {
   const [quickBusy, setQuickBusy] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<{ name: string; type: string; content: string; image?: string }[]>([]);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [activePanel, setActivePanel] = useState<Exclude<View, 'chat'> | null>(null);
@@ -185,8 +188,7 @@ export default function App() {
   const slashMatch = input.match(/^\/([^\s]*)$/);
   const slashQuery = slashMatch?.[1]?.toLowerCase() ?? null;
   const slashSuggestions = slashQuery === null ? [] : skills
-    .filter((skill) => skill.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, '')))
-    .slice(0, 6);
+    .filter((skill) => !slashQuery || skill.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, '')));
   const skillCommand = (name: string) => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   useEffect(() => {
@@ -279,12 +281,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleShortcut);
   }, []);
 
-  const renameSession = (id: string, currentTitle: string) => {
-    const nextTitle = window.prompt('Rename session', currentTitle);
-    if (nextTitle === null) return;
-    const title = nextTitle.trim();
-    if (!title) return;
-    patchSession(id, (s) => ({ ...s, title: title.slice(0, 80) }));
+  const renameSession = (id: string, currentTitle: string) => { setRenamingSessionId(id); setRenameDraft(currentTitle); };
+  const commitSessionRename = (id: string) => {
+    const title = renameDraft.trim();
+    if (title) patchSession(id, (s) => ({ ...s, title: title.slice(0, 80) }));
+    setRenamingSessionId(null); setRenameDraft('');
   };
 
   const togglePinSession = (id: string) => {
@@ -427,7 +428,7 @@ export default function App() {
     } finally { setQuickBusy(false); }
   };
 
-  const send = async (text: string) => {
+  const send = async (text: string, attachments = pendingAttachments) => {
     let q = text.trim();
     if (!q || busy) return;
     let selectedSkill: Skill | undefined;
@@ -452,6 +453,7 @@ export default function App() {
     }
 
     setInput('');
+    setPendingAttachments([]);
     setBusy(true);
     setStopping(false);
     setView('chat');
@@ -552,7 +554,10 @@ export default function App() {
           shell: settings.shell,
           mode,
         },
-        userMessage: q + skillHint,
+        userMessage: attachments.length ? [
+          { type: 'text', text: q + skillHint + '\n\nAttached files are included below. Use their contents as context.' },
+          ...attachments.map((file) => file.image ? { type: 'image_url', image_url: { url: file.image } } : { type: 'text', text: `\n\n--- Attached file: ${file.name} (${file.type || 'text'}) ---\n${file.content}\n--- End attached file ---` }),
+        ] : q + skillHint,
         history,
         cwd: workspace || '.',
         setCwd: setWorkspace,
@@ -649,8 +654,6 @@ export default function App() {
 
   return (
     <div className="xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden">
-      <TitleBar />
-
       <div className="flex-1 flex min-h-0">
         {(session || activePanel !== null || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
@@ -815,7 +818,7 @@ export default function App() {
         <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           {view === 'chat' && (
             <>
-              <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]">
+              <div className="xoder-topbar h-[78px] shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
                 <div className="min-w-0 flex items-center gap-2">
                   <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
                     <span className="text-[11px] text-dim">Session /</span>
@@ -824,7 +827,7 @@ export default function App() {
                   </button>
                   <span className="text-[10px] text-dim">{account.name}</span>
                 </div>
-                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
+                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
                 {busy && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
                     <IconSpinner className="animate-spin" />
@@ -834,29 +837,14 @@ export default function App() {
                   </span>
                 )}
                 <div className="flex-1" />
-
+                <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
               </div>
 
               <div className="xoder-chat-scroll flex-1 overflow-y-auto">
                 <div className="xoder-chat-content max-w-3xl mx-auto px-6 py-8 space-y-5">
                   {!session && (
-                    <motion.div initial={{ opacity: 0, y: 18, scale: .985 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .42, ease: [0.2, 0.8, 0.2, 1] }} className="xoder-hero pt-10 pb-8">
-                      <div className="xoder-hero-orb mb-7"><div className="xoder-orb-core"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z"/></svg></div></div>
-                      <p className="xoder-eyebrow">YOUR AI BUILD PARTNER</p><h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-3">
-                        What should we <span className="text-forge">build</span>?
-                      </h1>
-                      <p className="text-dim text-sm mb-8 max-w-lg leading-relaxed">Turn ideas into working software. Describe what you want to build, and let Xoder handle the heavy lifting.</p>
-                      <div className="xoder-starters grid sm:grid-cols-2 gap-3">
-                        {STARTERS.map((t, index) => (
-                          <button
-                            key={t}
-                            onClick={() => send(t)}
-                            className="xoder-starter-card group block w-full text-left text-sm border border-edge rounded-2xl px-4 py-4 hover:border-forge/50 hover:bg-forge/5 transition"
-                          >
-                            <span className="xoder-starter-icon">{["✦", "⌘", "◈", "↗"][index]}</span><span className="block font-medium mt-3">{t}</span><span className="block text-[11px] text-dim mt-1">Start with this idea <span className="text-forge opacity-0 group-hover:opacity-100 transition-opacity">→</span></span>
-                          </button>
-                        ))}
-                      </div>
+                    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .35 }} className="xoder-center-brand flex min-h-[52vh] items-center justify-center">
+                      <h1 className="text-5xl md:text-6xl font-semibold tracking-[-.06em] text-[#f4f4f5]">Xoder</h1>
                     </motion.div>
                   )}
 
@@ -907,8 +895,8 @@ export default function App() {
                   <div className="relative">
                     {slashQuery !== null && slashSuggestions.length > 0 && (
                       <div className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border border-edge bg-[#171720] shadow-2xl">
-                        <div className="px-3 py-2 border-b border-edge/70 text-[10px] uppercase tracking-wider text-dim">Apply a skill to this message</div>
-                        {slashSuggestions.map((skill) => (
+                        <div className="px-3 py-2 border-b border-edge/70 text-[10px] uppercase tracking-wider text-dim">All skills · choose one</div>
+                        <div className="max-h-64 overflow-y-auto">{slashSuggestions.map((skill) => (
                           <button
                             key={skill.id}
                             type="button"
@@ -918,7 +906,7 @@ export default function App() {
                             <span className="min-w-0"><span className="block text-sm font-medium text-fog">{skill.name}</span><span className="block text-[11px] text-dim truncate">{skill.description}</span></span>
                             <code className="shrink-0 text-[11px] text-forge">/{skillCommand(skill.name)}</code>
                           </button>
-                        ))}
+                        ))}</div>
                       </div>
                     )}
                     <div className="flex gap-3 items-end">
