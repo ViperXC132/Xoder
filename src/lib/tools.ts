@@ -1,5 +1,18 @@
 /** Tool definitions + executor for the Xoder agent */
 
+// Track live shell commands independently of AbortSignal so Stop can issue
+// an immediate process-tree kill even while the agent is awaiting tool output.
+const activeCommandIds = new Set<string>();
+
+export async function stopActiveCommands(): Promise<void> {
+  const api = window.xoder;
+  if (!api?.isElectron) return;
+  const ids = [...activeCommandIds];
+  await Promise.all(ids.map(async (id) => {
+    try { await api.killExec(id); } catch { /* The process may have exited already. */ }
+  }));
+}
+
 export type ToolName =
   | 'list_dir'
   | 'read_file'
@@ -24,6 +37,8 @@ export interface ToolResult {
   output: string;
   exitCode?: number;
   durationMs?: number;
+  filePath?: string;
+  fileContent?: string;
 }
 
 export const TOOL_DEFINITIONS = [
@@ -211,7 +226,7 @@ export async function executeTool(
         if (parent && parent !== p) await api.createFolder(parent);
         const res = await api.writeFile(p, call.args.content ?? '');
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Wrote ${shortName(p)}` };
+        return { id: call.id, name: call.name, ok: true, output: `Wrote ${shortName(p)}`, filePath: p, fileContent: call.args.content ?? '' };
       }
 
       case 'create_folder': {
@@ -249,9 +264,11 @@ export async function executeTool(
         const unsubscribe = api.onExecOutput?.((event) => {
           if (event.requestId === call.id) onOutput?.(event.text);
         });
+        activeCommandIds.add(call.id);
         try {
           res = await api.exec(call.args.command || '', cmdCwd, shell, call.id);
         } finally {
+          activeCommandIds.delete(call.id);
           unsubscribe?.();
           signal?.removeEventListener('abort', stopCommand);
         }
