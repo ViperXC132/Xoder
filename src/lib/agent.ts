@@ -23,13 +23,15 @@ export interface AgentSettings {
   autoApprove: boolean;
   maxToolRounds: number;
   shell?: 'cmd' | 'pwsh';
+  mode?: 'build' | 'plan' | 'ask' | 'debug' | 'review' | 'explain';
 }
 
 async function chatCompletion(
   s: AgentSettings,
   messages: AgentMessage[],
   signal: AbortSignal,
-  useTools: boolean
+  useTools: boolean,
+  allowedToolNames: string[]
 ): Promise<{ content: string; tool_calls?: any[]; finish_reason?: string }> {
   const body: any = {
     model: s.model,
@@ -38,7 +40,7 @@ async function chatCompletion(
     temperature: 0.3,
   };
   if (useTools) {
-    body.tools = TOOL_DEFINITIONS;
+    body.tools = TOOL_DEFINITIONS.filter((tool) => allowedToolNames.includes(tool.function.name));
     body.tool_choice = 'auto';
   }
 
@@ -127,6 +129,21 @@ export async function runAgent(opts: {
   approveTool?: (call: ToolCall) => Promise<boolean>;
 }): Promise<AgentMessage[]> {
   const { settings, userMessage, history, cwd, setCwd, signal, onEvent, approveTool } = opts;
+  const mode = settings.mode || 'build';
+  const allowedToolNames = mode === 'review'
+    ? ['list_dir', 'read_file', 'get_cwd']
+    : mode === 'build' || mode === 'debug'
+      ? ['list_dir', 'read_file', 'write_file', 'create_folder', 'delete_path', 'rename_path', 'run_command', 'get_cwd', 'set_cwd']
+      : [];
+  const toolsEnabled = mode === 'build' || mode === 'debug' || mode === 'review';
+  const modeInstructions: Record<NonNullable<AgentSettings['mode']>, string> = {
+    build: 'MODE: BUILD. Implement the requested changes using the available tools. Verify important results.',
+    plan: 'MODE: PLAN. Produce a concrete implementation plan only. Do not call tools, execute commands, or modify files.',
+    ask: 'MODE: ASK. Answer the question directly. Do not call tools, execute commands, or modify files.',
+    debug: 'MODE: DEBUG. Reproduce or investigate the reported problem, identify its cause, then fix and verify it using tools.',
+    review: 'MODE: REVIEW (READ-ONLY). Inspect source files and report bugs, risks, and improvements. Never modify, delete, rename, or execute anything.',
+    explain: 'MODE: EXPLAIN. Explain the requested code or concept clearly. Do not call tools, execute commands, or modify files.',
+  };
 
   let currentCwd = cwd;
   const updateCwd = (next: string) => {
@@ -137,7 +154,7 @@ export async function runAgent(opts: {
   const messages: AgentMessage[] = [
     {
       role: 'system',
-      content: xoderSystemPrompt + `\n\nCurrent workspace: ${currentCwd}\nYou have tools. Use them to create files, run commands, and build software. Prefer write_file + run_command over just describing code. Always act.`,
+      content: xoderSystemPrompt + `\n\nCurrent workspace: ${currentCwd}\n${modeInstructions[mode]}\nTool access for this message: ${toolsEnabled ? allowedToolNames.join(', ') : 'disabled'}. The selected mode rules override any conflicting general instruction above.`,
     },
     ...history,
     { role: 'user', content: userMessage },
@@ -153,7 +170,7 @@ export async function runAgent(opts: {
 
     let response;
     try {
-      response = await chatCompletion(settings, messages, signal, true);
+      response = await chatCompletion(settings, messages, signal, toolsEnabled, allowedToolNames);
     } catch (e) {
       if (signal.aborted) break;
       // Fallback: try without tools (XML mode). Buffer the response so raw tool XML never leaks into chat.
@@ -165,8 +182,9 @@ export async function runAgent(opts: {
             ...messages,
             {
               role: 'system',
-              content:
-                'If you need to use a tool, output exactly:\n<tool_call>\n<name>TOOL_NAME</name>\n<arguments>{"key":"value"}</arguments>\n</tool_call>\nYou may output multiple tool_call blocks. After tools run you will get results.',
+              content: toolsEnabled
+                ? 'If you need a tool, use only these allowed tool names: ' + allowedToolNames.join(', ') + '. Output exactly:\\n<tool_call>\\n<name>TOOL_NAME</name>\\n<arguments>{"key":"value"}</arguments>\\n</tool_call>. Do not invent other tool names.'
+                : 'Tool use is disabled for this mode. Answer directly without tool calls.',
             },
           ],
           () => {},
@@ -182,6 +200,8 @@ export async function runAgent(opts: {
     let toolCalls: ToolCall[] = parseToolCallsFromMessage({
       tool_calls: response.tool_calls,
     });
+
+    toolCalls = toolCalls.filter((call) => toolsEnabled && allowedToolNames.includes(call.name));
 
     if (!toolCalls.length && response.content) {
       toolCalls = parseXmlToolCalls(response.content);
@@ -213,6 +233,13 @@ export async function runAgent(opts: {
 
     for (const call of toolCalls) {
       if (signal.aborted) break;
+
+      if (!allowedToolNames.includes(call.name)) {
+        const denied: ToolResult = { id: call.id, name: call.name, ok: false, output: 'This tool is not permitted in the selected mode.' };
+        onEvent({ type: 'tool_end', tool: call, result: denied });
+        messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: denied.output });
+        continue;
+      }
 
       if (!settings.autoApprove && approveTool) {
         const ok = await approveTool(call);
