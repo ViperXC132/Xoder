@@ -776,16 +776,13 @@ export default function App() {
                     s.id === activeId ? 'bg-forge/[.08] border-forge/25 text-fog' : 'border-transparent hover:bg-edge/40 text-dim hover:text-fog'
                   }`}
                 >
-                  <button
-                    onClick={() => { setActiveId(s.id); setSessionsOpen(false); }}
-                    className="flex-1 min-w-0 flex items-center gap-2 text-left truncate px-3 py-3"
-                  >
+                  {renamingSessionId === s.id ? (
+                    <input autoFocus value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Enter') commitSessionRename(s.id); if (event.key === 'Escape') setRenamingSessionId(null); }} onBlur={() => commitSessionRename(s.id)} className="min-w-0 flex-1 bg-[#090a0e] border border-edge rounded-md px-2 py-2 text-xs text-fog outline-none" aria-label="Session name" />
+                  ) : <button onClick={() => { setActiveId(s.id); setSessionsOpen(false); }} className="flex-1 min-w-0 flex items-center gap-2 text-left truncate px-3 py-3">
                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${busy && busySessionId === s.id ? 'bg-forge animate-pulse' : s.id === activeId ? 'bg-forge' : 'bg-edge'}`}></span><span className="truncate">{s.title}</span>
                     {s.pinned && <span className="text-forge text-[10px]">★</span>}
-                    {busy && busySessionId === s.id && (
-                      <IconSpinner className="shrink-0 animate-spin text-forge" />
-                    )}
-                  </button>
+                    {busy && busySessionId === s.id && <IconSpinner className="shrink-0 animate-spin text-forge" />}
+                  </button>}
                   <button
                     type="button"
                     onClick={() => renameSession(s.id, s.title)}
@@ -909,6 +906,8 @@ export default function App() {
                         ))}</div>
                       </div>
                     )}
+                    <div className="flex flex-col gap-2">
+                    {pendingAttachments.length > 0 && <div className="flex flex-wrap gap-2 px-1">{pendingAttachments.map((file, index) => <span key={file.name + index} className="inline-flex items-center gap-2 rounded-md border border-edge bg-[#17191f] px-2 py-1 text-[11px] text-dim">{file.name}<button type="button" onClick={() => setPendingAttachments((items) => items.filter((_, i) => i !== index))} aria-label={'Remove ' + file.name}>×</button></span>)}</div>}
                     <div className="flex gap-3 items-end">
                   <textarea
                     value={input}
@@ -923,6 +922,7 @@ export default function App() {
                     }}
                     className="xoder-main-input flex-1 bg-ink border border-edge rounded-2xl px-4 py-3.5 text-sm resize-none outline-none focus:border-forge"
                   />
+                  <label className="h-12 w-12 shrink-0 rounded-xl border border-edge flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 cursor-pointer" title="Attach files"><input type="file" multiple className="hidden" accept="image/*,.txt,.md,.json,.js,.jsx,.ts,.tsx,.css,.html,.xml,.yml,.yaml,.py,.cs,.java,.c,.cpp,.h,.hpp,.go,.rs,.sql,.sh,.bat,.ps1,.log,.csv,.pdf" onChange={async (event) => { const files = Array.from(event.target.files || []); const loaded = await Promise.all(files.map(async (file) => { if (file.type.startsWith('image/')) return { name: file.name, type: file.type, content: '', image: await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); }) }; if (file.size > 2 * 1024 * 1024) return { name: file.name, type: file.type, content: '[File too large to inline; open it from the workspace instead.]' }; return { name: file.name, type: file.type || 'text/plain', content: await file.text() }; })); setPendingAttachments((items) => [...items, ...loaded]); event.target.value = ''; }} /><span className="text-xl leading-none">＋</span></label>
                   {busy ? (
                     <button
                       type="button"
@@ -944,6 +944,7 @@ export default function App() {
                       Run
                     </button>
                   )}
+                    </div>
                     </div>
                   </div>
                   <p className="px-1 text-[10px] text-dim">Tip: type <span className="text-forge font-mono">/</span> to apply a skill to this message only.</p>
