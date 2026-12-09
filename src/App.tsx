@@ -19,7 +19,7 @@ import {
   IconTerminal,
 } from './components/Icons';
 import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
-import { toolLabel, type ToolCall, type ToolResult } from './lib/tools';
+import { stopActiveCommands, toolLabel, type ToolCall, type ToolResult } from './lib/tools';
 
 type ReasoningLevel = 'Ultimate' | 'High' | 'Medium' | 'Balanced' | 'Low';
 
@@ -34,7 +34,7 @@ type Settings = {
 };
 
 type Account = { name: string; setupDone: boolean };
-type Skill = { id: string; name: string; description: string; instruction: string };
+type Skill = { id: string; name: string; description: string; instruction: string; enabled?: boolean };
 const DEFAULT_SKILLS: Skill[] = [
   { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked to create a skill, design a reusable playbook with a concise name, description and detailed instruction. At the end of your final response, emit exactly one machine-readable block in this format: <xoder-skill>{\"name\":\"Skill Name\",\"description\":\"Short description\",\"instruction\":\"Full reusable instructions\"}</xoder-skill>. The app automatically saves valid blocks as custom skills. Do not emit this block unless you have actually created a useful skill.' },
   { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding and computer tasks clearly.', instruction: 'Prefer simple, reliable solutions. Explain briefly, inspect before editing, and verify changes.' },
@@ -70,6 +70,26 @@ const DEFAULTS: Settings = {
   shell: 'cmd',
   reasoning: 'Balanced',
 };
+
+function formatAssistantMarkup(content: string): string {
+  return content
+    .replace(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/gi, (_block, raw) => {
+      try {
+        const parsed = JSON.parse(raw) as { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] };
+        if (!Array.isArray(parsed.options)) return '';
+        const choices = parsed.options.slice(0, 8).map((option) => {
+          if (typeof option === 'string') return option;
+          const label = String(option.label || option.value || '').trim();
+          const description = String(option.description || '').trim();
+          return label ? '- **' + label + '**' + (description ? ' — ' + description : '') : '';
+        }).filter(Boolean);
+        return choices.length ? '**' + String(parsed.question || 'Choose an option') + '**\n\n' + choices.join('\n') : '';
+      } catch { return ''; }
+    })
+    .replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '')
+    .replace(/<\/?xoder-(?:options|skill)>/gi, '')
+    .trim();
+}
 
 const STARTERS = [
   'Create a Vite + React + Tailwind todo app',
@@ -179,6 +199,15 @@ export default function App() {
   const [setupName, setSetupName] = useState('');
   const [setupKey, setSetupKey] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+
+  const stopCurrentRun = () => {
+    const controller = abortRef.current;
+    if (!controller) return;
+    setStopping(true);
+    controller.abort();
+    // Cancel the network request and terminate any active shell process tree.
+    void stopActiveCommands();
+  };
   const endRef = useRef<HTMLDivElement>(null);
   const quickEndRef = useRef<HTMLDivElement>(null);
   const isElectron = !!window.xoder?.isElectron;
@@ -192,6 +221,7 @@ export default function App() {
   const slashMatch = input.match(/^\/([^\s]*)$/);
   const slashQuery = slashMatch?.[1]?.toLowerCase() ?? null;
   const slashSuggestions = slashQuery === null ? [] : skills
+    .filter((skill) => skill.enabled !== false)
     .filter((skill) => !slashQuery || skill.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, '')));
   const skillCommand = (name: string) => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -416,7 +446,7 @@ export default function App() {
     const slash = q.match(/^\/([a-zA-Z0-9_-]+)(?:\s+|$)/);
     if (slash) {
       const wanted = slash[1].toLowerCase().replace(/[^a-z0-9]/g, '');
-      selectedSkill = skills.find((skill) => skill.name.toLowerCase().replace(/[^a-z0-9]/g, '') === wanted);
+      selectedSkill = skills.find((skill) => skill.enabled !== false && skill.name.toLowerCase().replace(/[^a-z0-9]/g, '') === wanted);
       if (!selectedSkill) {
         alert('Skill /' + slash[1] + ' was not found. Check the Skills page.');
         return;
@@ -467,31 +497,94 @@ export default function App() {
     const skillsToApply = selectedSkill ? [selectedSkill] : [];
     const skillHint = skillsToApply.length ? '\n\nApply these skills where relevant:\n' + skillsToApply.map((s) => '## ' + s.name + '\n' + s.description + '\n' + s.instruction).join('\n\n') : '';
 
+    // The model can split control tags across SSE token boundaries. Buffer the
+    // incomplete suffix so control blocks are parsed only after their full JSON arrives.
+    let pendingAgentText = '';
+    const appendAgentText = (raw: string, flush = false) => {
+      pendingAgentText += raw;
+      const act: ActivityItem[] = [];
+      const markers = [
+        { open: '<xoder-options>', close: '</xoder-options>', kind: 'options' as const },
+        { open: '<xoder-skill>', close: '</xoder-skill>', kind: 'skill' as const },
+      ];
+      let visible = '';
+      const flushVisible = () => {
+        if (visible.trim()) act.push({ kind: 'text', text: visible });
+        visible = '';
+      };
+      while (pendingAgentText) {
+        const lower = pendingAgentText.toLowerCase();
+        const found = markers
+          .map((marker) => ({ marker, index: lower.indexOf(marker.open) }))
+          .filter((entry) => entry.index >= 0)
+          .sort((a, b) => a.index - b.index)[0];
+        if (!found) {
+          if (flush) {
+            visible += pendingAgentText.replace(/<\/?xoder-(?:options|skill)>/gi, '');
+            pendingAgentText = '';
+          } else {
+            const keep = markers.reduce((max, marker) => {
+              const maxLength = Math.min(marker.open.length - 1, pendingAgentText.length);
+              for (let length = maxLength; length > max; length--) {
+                if (pendingAgentText.toLowerCase().endsWith(marker.open.slice(0, length))) return length;
+              }
+              return max;
+            }, 0);
+            visible += keep ? pendingAgentText.slice(0, -keep) : pendingAgentText;
+            pendingAgentText = keep ? pendingAgentText.slice(-keep) : '';
+          }
+          flushVisible();
+          break;
+        }
+        if (found.index > 0) visible += pendingAgentText.slice(0, found.index);
+        flushVisible();
+        const bodyStart = found.index + found.marker.open.length;
+        const closeIndex = lower.indexOf(found.marker.close, bodyStart);
+        if (closeIndex < 0) {
+          if (flush) {
+            pendingAgentText = pendingAgentText.slice(bodyStart);
+            continue;
+          }
+          pendingAgentText = pendingAgentText.slice(found.index);
+          break;
+        }
+        const body = pendingAgentText.slice(bodyStart, closeIndex).trim();
+        if (found.marker.kind === 'options') {
+          try {
+            const parsed = JSON.parse(body) as { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] };
+            if (Array.isArray(parsed.options)) {
+              const options = parsed.options.slice(0, 8).map((option) => {
+                if (typeof option === 'string') return { label: option, value: option };
+                const label = String(option.label || option.value || '').trim();
+                return { label, description: option.description, value: String(option.value || label) };
+              }).filter((option) => option.label && option.value);
+              if (options.length) act.push({ kind: 'options', question: String(parsed.question || 'Choose an option'), options });
+            }
+          } catch {
+            // Ignore malformed control blocks rather than exposing raw markup in chat.
+          }
+        }
+        pendingAgentText = pendingAgentText.slice(closeIndex + found.marker.close.length);
+      }
+      flushVisible();
+      if (act.length) {
+        patchSession(sid, (sessionState) => {
+          const next = [...sessionState.activity];
+          for (const item of act) {
+            if (item.kind === 'text') {
+              const last = next[next.length - 1];
+              if (last?.kind === 'text') next[next.length - 1] = { kind: 'text', text: last.text + item.text };
+              else next.push(item);
+            } else next.push(item);
+          }
+          return { ...sessionState, activity: next };
+        });
+      }
+    };
+
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
-        const choice = e.text.match(/<xoder-options>\s*([\s\S]*?)\s*<\/xoder-options>/i);
-        let parsed: { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] } | null = null;
-        if (choice) {
-          try { parsed = JSON.parse(choice[1]); } catch { parsed = null; }
-        }
-        const visibleText = choice ? e.text.replace(choice[0], '').trim() : e.text;
-        patchSession(sid, (s) => {
-          const act = [...s.activity];
-          if (visibleText) {
-            const last = act[act.length - 1];
-            if (last?.kind === 'text') act[act.length - 1] = { kind: 'text', text: last.text + visibleText };
-            else act.push({ kind: 'text', text: visibleText });
-          }
-          if (parsed && Array.isArray(parsed.options)) {
-            const options = parsed.options.slice(0, 8).map((option) => {
-              if (typeof option === 'string') return { label: option, value: option };
-              const label = String(option.label || option.value || '').trim();
-              return { label, description: option.description, value: String(option.value || label) };
-            }).filter((option) => option.label && option.value);
-            if (options.length) act.push({ kind: 'options', question: parsed.question || 'Choose an option', options });
-          }
-          return { ...s, activity: act };
-        });
+        appendAgentText(e.text);
       } else if (e.type === 'tool_start' && e.tool) {
         patchSession(sid, (s) => ({
           ...s,
@@ -545,6 +638,7 @@ export default function App() {
         signal: ac.signal,
         onEvent,
       });
+      appendAgentText('', true);
       const cleanMessages = finalMessages.map((message) => message.role === 'assistant' ? { ...message, content: message.content.replace(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/gi, (_block, raw) => { try { const choice = JSON.parse(raw); return '\n\n[Clarification question: ' + String(choice.question || 'Choose an option') + ']'; } catch { return ''; } }).replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : message);
       const skillBlock = skillsToApply.some((skill) => skill.id === 'skill-creator')
         ? finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n').match(/<xoder-skill>\s*(\{[\s\S]*?\})\s*<\/xoder-skill>/i)
@@ -553,7 +647,7 @@ export default function App() {
         try {
           const created = JSON.parse(skillBlock[1]) as { name?: string; description?: string; instruction?: string };
           if (created.name && created.instruction && !skills.some((s) => s.name.toLowerCase() === created.name!.toLowerCase())) {
-            setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: created.name!, description: created.description || 'Created by Skill Creator', instruction: created.instruction! }]);
+            setSkills((all) => [...all, { id: 'custom-' + crypto.randomUUID(), name: created.name!, description: created.description || 'Created by Skill Creator', instruction: created.instruction!, enabled: true }]);
           }
         } catch { /* Invalid skill definitions are ignored. */ }
         patchSession(sid, (s) => ({ ...s, messages: cleanMessages, activity: s.activity.map((item) => item.kind === 'text' ? { ...item, text: item.text.replace(/<xoder-skill>[\s\S]*?<\/xoder-skill>/gi, '').trim() } : item).filter((item) => item.kind !== 'text' || item.text) }));
@@ -586,25 +680,27 @@ export default function App() {
 
   if (!account.setupDone) {
     return (
-      <div className="h-full flex flex-col bg-ink text-fog">
+      <div className="xoder-login-shell h-full flex flex-col text-fog">
         <TitleBar />
-        <div className="flex-1 flex items-center justify-center p-6">
+        <div className="xoder-login-stage flex-1 flex items-center justify-center p-6">
           <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="w-full max-w-md space-y-6"
+            initial={{ opacity: 0, y: 18, scale: .985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: .28, ease: 'easeOut' }}
+            className="xoder-login-card w-full max-w-md space-y-6"
           >
-            <div className="text-center space-y-2">
-              <div className="inline-flex w-14 h-14 rounded-2xl bg-forge items-center justify-center text-ink mx-auto">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+            <div className="text-center space-y-3">
+              <div className="xoder-login-mark mx-auto">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
                 </svg>
               </div>
+              <p className="xoder-login-eyebrow">YOUR DEVELOPMENT WORKSPACE</p>
               <h1 className="text-3xl font-bold tracking-tight">Welcome to Xoder</h1>
-              <p className="text-dim text-sm">Autonomous AI software engineer. Set up once, then build.</p>
+              <p className="text-dim text-sm">A focused workspace for building, debugging and shipping.</p>
             </div>
 
-            <div className="space-y-4 bg-panel border border-edge rounded-2xl p-5">
+            <div className="xoder-login-form space-y-4">
               <label className="block space-y-1.5">
                 <span className="text-sm text-dim">Account name</span>
                 <span className="block text-xs text-dim">3–20 letters or numbers. No spaces or symbols.</span>
@@ -613,7 +709,7 @@ export default function App() {
                   value={setupName}
                   onChange={(e) => { setSetupName(e.target.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20)); setSetupError(''); }}
                   onKeyDown={(e) => e.key === 'Enter' && finishSetup()}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
+                  className="xoder-login-input w-full rounded-lg px-3 py-2.5 text-sm outline-none"
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -624,7 +720,7 @@ export default function App() {
                   type="password"
                   value={setupKey}
                   onChange={(e) => setSetupKey(e.target.value)}
-                  className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
+                  className="xoder-login-input w-full rounded-lg px-3 py-2.5 text-sm outline-none"
 
                 />
               </label>
@@ -632,12 +728,12 @@ export default function App() {
               <button
                 onClick={finishSetup}
                 disabled={!/^[a-zA-Z0-9]{3,20}$/.test(setupName)}
-                className="w-full py-3 rounded-xl bg-forge text-ink font-semibold hover:brightness-110 disabled:opacity-40 transition"
+                className="xoder-login-submit w-full py-3 rounded-xl font-semibold disabled:opacity-40 transition"
               >
                 Continue
               </button>
             </div>
-            <p className="text-center text-xs text-dim">You can change models and keys anytime in Settings.</p>
+            <p className="xoder-login-footnote text-center text-xs text-dim">You can change models and keys anytime in Settings.</p>
           </motion.div>
         </div>
       </div>
@@ -710,10 +806,7 @@ export default function App() {
           {busy && (
             <button
               title="Stop current run"
-              onClick={() => {
-                setStopping(true);
-                abortRef.current?.abort();
-              }}
+              onClick={stopCurrentRun}
               disabled={stopping}
               className="w-10 h-10 rounded-xl flex items-center justify-center text-red-400 hover:bg-red-500/10 disabled:opacity-50"
             >
@@ -921,10 +1014,7 @@ export default function App() {
                   {busy ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setStopping(true);
-                        abortRef.current?.abort();
-                      }}
+                      onClick={stopCurrentRun}
                       disabled={stopping}
                       className="px-5 min-h-[48px] rounded-xl border border-red-500/40 text-red-400 text-sm disabled:opacity-50"
                     >
@@ -986,7 +1076,7 @@ export default function App() {
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
               {quickMessages.length === 0 && <div className="pt-10 px-3 text-center"><div className="w-12 h-12 mx-auto rounded-2xl bg-forge/10 text-forge flex items-center justify-center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6"/></svg></div><h3 className="font-semibold mt-4">Ask me anything</h3><p className="text-xs text-dim mt-2 leading-relaxed">A lightweight assistant for questions, ideas and explanations. It works whether the main agent is busy or idle.</p></div>}
-              {quickMessages.map((m, index) => <div key={index} className={m.role === 'user' ? 'ml-5 rounded-2xl rounded-br-sm bg-forge/15 border border-forge/15 px-3 py-2.5 text-sm' : 'mr-3 rounded-2xl rounded-bl-sm bg-panel border border-edge px-3 py-2.5 text-sm prose-x'}>{m.role === 'assistant' ? <ReactMarkdown>{m.content}</ReactMarkdown> : m.content}</div>)}
+              {quickMessages.map((m, index) => <div key={index} className={m.role === 'user' ? 'ml-5 rounded-2xl rounded-br-sm bg-forge/15 border border-forge/15 px-3 py-2.5 text-sm' : 'mr-3 rounded-2xl rounded-bl-sm bg-panel border border-edge px-3 py-2.5 text-sm prose-x'}>{m.role === 'assistant' ? <ReactMarkdown>{formatAssistantMarkup(m.content)}</ReactMarkdown> : m.content}</div>)}
               {quickBusy && <div className="text-xs text-forge flex items-center gap-2"><IconSpinner className="animate-spin"/>Thinking…</div>}
               <div ref={quickEndRef}/>
             </div>
@@ -1049,6 +1139,15 @@ function Row({ item, onSelect }: { item: ActivityItem; onSelect: (value: string)
           <div className="border-t border-edge/70 px-3 py-2 space-y-2">
             {isCommand && <div className="font-mono text-dim break-all"><span className="text-forge">{item.call.args.shell || 'default shell'}&gt;</span> {item.call.args.command}</div>}
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[#08090d] p-3 font-mono text-[11px] leading-relaxed text-fog/90">{item.result?.output || (item.status === 'running' ? 'Waiting for command output…' : '(no output)')}</pre>
+            {item.result?.filePath && item.result.fileContent !== undefined && (
+              <div className="overflow-hidden rounded-lg border border-forge/20 bg-[#08090d]">
+                <div className="flex items-center gap-2 border-b border-edge/70 px-3 py-2 text-[11px] font-mono text-forge">
+                  <span>▣</span><span className="truncate">{item.result.filePath}</span>
+                  <span className="ml-auto text-dim">FILE CONTENT</span>
+                </div>
+                <pre className="max-h-[480px] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] leading-relaxed text-fog/90"><code>{item.result.fileContent}</code></pre>
+              </div>
+            )}
             {item.result?.durationMs !== undefined && <div className="text-[10px] text-dim">{item.result.durationMs < 1000 ? `${item.result.durationMs} ms` : `${(item.result.durationMs / 1000).toFixed(2)} s`}</div>}
           </div>
         </details>

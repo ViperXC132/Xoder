@@ -98,26 +98,28 @@ export async function streamText(
   const dec = new TextDecoder();
   let buf = '';
   let full = '';
+  const consumeLine = (line: string) => {
+    const t = line.trim();
+    if (!t.startsWith('data:')) return;
+    const d = t.slice(5).trim();
+    if (!d || d === '[DONE]') return;
+    try {
+      const tok = JSON.parse(d).choices?.[0]?.delta?.content;
+      if (typeof tok === 'string' && tok) {
+        full += tok;
+        onToken(tok);
+      }
+    } catch { /* Ignore incomplete or non-content SSE frames. */ }
+  };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     buf += dec.decode(value, { stream: true });
     const lines = buf.split('\n');
     buf = lines.pop() ?? '';
-    for (const line of lines) {
-      const t = line.trim();
-      if (!t.startsWith('data:')) continue;
-      const d = t.slice(5).trim();
-      if (d === '[DONE]') continue;
-      try {
-        const tok = JSON.parse(d).choices?.[0]?.delta?.content;
-        if (tok) {
-          full += tok;
-          onToken(tok);
-        }
-      } catch { /* */ }
-    }
+    for (const line of lines) consumeLine(line);
   }
+  if (buf.trim()) consumeLine(buf);
   return full;
 }
 
@@ -173,7 +175,18 @@ export async function runAgent(opts: {
 
     let response;
     try {
-      response = await chatCompletion(settings, messages, signal, toolsEnabled, allowedToolNames);
+      if (!toolsEnabled) {
+        // Stream ordinary answers immediately instead of waiting for the full response.
+        const streamed = await streamText(
+          settings,
+          messages,
+          (token) => onEvent({ type: 'text', text: token }),
+          signal
+        );
+        response = { content: streamed, tool_calls: undefined };
+      } else {
+        response = await chatCompletion(settings, messages, signal, toolsEnabled, allowedToolNames);
+      }
     } catch (e) {
       if (signal.aborted) break;
       // Fallback: try without tools (XML mode). Buffer the response so raw tool XML never leaks into chat.
@@ -211,7 +224,8 @@ export async function runAgent(opts: {
     }
 
     if (response.content && !toolCalls.length) {
-      onEvent({ type: 'text', text: response.content });
+      // Non-tool modes already emitted each token as it arrived.
+      if (toolsEnabled) onEvent({ type: 'text', text: response.content });
     } else if (response.content && toolCalls.length) {
       // strip xml from visible text
       const clean = response.content.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '').trim();
@@ -234,9 +248,35 @@ export async function runAgent(opts: {
       })),
     });
 
-    for (const call of toolCalls) {
+    // Run independent read-only operations together to avoid serial IPC round trips.
+    // Mutating operations and shell commands stay ordered for predictable workspace state.
+    let toolIndex = 0;
+    while (toolIndex < toolCalls.length) {
       if (signal.aborted) break;
+      const first = toolCalls[toolIndex];
+      const isReadOnly = (call: ToolCall) =>
+        call.name === 'list_dir' || call.name === 'read_file' || call.name === 'get_cwd';
 
+      if (isReadOnly(first)) {
+        const batch: ToolCall[] = [];
+        while (toolIndex < toolCalls.length && batch.length < 4 && isReadOnly(toolCalls[toolIndex])) {
+          batch.push(toolCalls[toolIndex++]);
+        }
+        for (const call of batch) onEvent({ type: 'tool_start', tool: call });
+        const results = await Promise.all(batch.map((call) =>
+          executeTool(call, currentCwd, updateCwd, signal, settings.shell || 'cmd',
+            (output) => onEvent({ type: 'tool_output', tool: call, output }))
+        ));
+        for (let i = 0; i < batch.length; i++) {
+          const call = batch[i];
+          const result = results[i];
+          onEvent({ type: 'tool_end', tool: call, result });
+          messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: result.output });
+        }
+        continue;
+      }
+
+      const call = toolCalls[toolIndex++];
       if (!allowedToolNames.includes(call.name)) {
         const denied: ToolResult = { id: call.id, name: call.name, ok: false, output: 'This tool is not permitted in the selected mode.' };
         onEvent({ type: 'tool_end', tool: call, result: denied });
@@ -247,32 +287,18 @@ export async function runAgent(opts: {
       if (!settings.autoApprove && approveTool) {
         const ok = await approveTool(call);
         if (!ok) {
-          const denied: ToolResult = {
-            id: call.id,
-            name: call.name,
-            ok: false,
-            output: 'User denied this tool call.',
-          };
+          const denied: ToolResult = { id: call.id, name: call.name, ok: false, output: 'User denied this tool call.' };
           onEvent({ type: 'tool_end', tool: call, result: denied });
-          messages.push({
-            role: 'tool',
-            tool_call_id: call.id,
-            name: call.name,
-            content: denied.output,
-          });
+          messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: denied.output });
           continue;
         }
       }
 
       onEvent({ type: 'tool_start', tool: call });
-      const result = await executeTool(call, currentCwd, updateCwd, signal, settings.shell || 'cmd', (output) => onEvent({ type: 'tool_output', tool: call, output }));
+      const result = await executeTool(call, currentCwd, updateCwd, signal, settings.shell || 'cmd',
+        (output) => onEvent({ type: 'tool_output', tool: call, output }));
       onEvent({ type: 'tool_end', tool: call, result });
-      messages.push({
-        role: 'tool',
-        tool_call_id: call.id,
-        name: call.name,
-        content: result.output,
-      });
+      messages.push({ role: 'tool', tool_call_id: call.id, name: call.name, content: result.output });
     }
   }
 
