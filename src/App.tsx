@@ -103,6 +103,10 @@ export default function App() {
   const [quickBusy, setQuickBusy] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   const [sessionSearch, setSessionSearch] = useState('');
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [conversationWidth, setConversationWidth] = useState(264);
+  const [resizingConversations, setResizingConversations] = useState(false);
+  const [setupError, setSetupError] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
   const [model, setModel] = useState('');
   const [input, setInput] = useState('');
@@ -117,6 +121,7 @@ export default function App() {
   const [setupKey, setSetupKey] = useState('');
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const quickEndRef = useRef<HTMLDivElement>(null);
   const isElectron = !!window.xoder?.isElectron;
 
   const models = settings.models.split('\n').map((m) => m.trim()).filter(Boolean);
@@ -150,6 +155,16 @@ export default function App() {
   );
 
   const newSession = () => {
+    if (quickMessages.length) {
+      const transcript = quickMessages.map((m) => (m.role === 'user' ? 'You: ' : 'Quick assistant: ') + m.content).join('\n\n');
+      if (activeId) patchSession(activeId, (s) => ({ ...s, activity: [...s.activity, { kind: 'text', text: '**Quick assistant chat**\n\n' + transcript }] }));
+      else {
+        const quickSessionId = crypto.randomUUID();
+        setSessions((all) => [{ id: quickSessionId, title: 'Quick assistant chat', messages: [], activity: [{ kind: 'text', text: transcript }] }, ...all]);
+      }
+    }
+    setQuickMessages([]);
+    setQuickInput('');
     setActiveId(null);
     setOpenFile(null);
     setView('chat');
@@ -185,9 +200,10 @@ export default function App() {
   const finishSetup = () => {
     const cleanName = setupName.trim();
     if (!/^[a-zA-Z0-9]{3,20}$/.test(cleanName)) {
-      alert('Account names must be 3–20 characters and contain letters or numbers only.');
+      setSetupError('Use 3–20 letters or numbers only.');
       return;
     }
+    setSetupError('');
     const next = { ...settings };
     if (setupKey.trim()) next.key = setupKey.trim();
     setSettings(next);
@@ -376,14 +392,15 @@ export default function App() {
             <div className="space-y-4 bg-panel border border-edge rounded-2xl p-5">
               <label className="block space-y-1.5">
                 <span className="text-sm text-dim">Account name</span>
-                <span className="text-xs text-dim">3–20 letters or numbers. No spaces or symbols.</span>
+                <span className="block text-xs text-dim">3–20 letters or numbers. No spaces or symbols.</span>
                 <input
                   autoFocus
                   value={setupName}
-                  onChange={(e) => setSetupName(e.target.value)}
+                  onChange={(e) => { setSetupName(e.target.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20)); setSetupError(''); }}
                   onKeyDown={(e) => e.key === 'Enter' && finishSetup()}
                   className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
-                  placeholder="e.g. Coder24"
+                  autoComplete="off"
+                  spellCheck={false}
                 />
               </label>
               <label className="block space-y-1.5">
@@ -393,12 +410,13 @@ export default function App() {
                   value={setupKey}
                   onChange={(e) => setSetupKey(e.target.value)}
                   className="w-full bg-ink border border-edge rounded-lg px-3 py-2.5 text-sm outline-none focus:border-forge"
-                  placeholder="sk-… or OpenRouter key"
+
                 />
               </label>
+              {setupError && <p role="alert" className="text-xs text-red-400">{setupError}</p>}
               <button
                 onClick={finishSetup}
-                disabled={!setupName.trim()}
+                disabled={!/^[a-zA-Z0-9]{3,20}$/.test(setupName)}
                 className="w-full py-3 rounded-xl bg-forge text-ink font-semibold hover:brightness-110 disabled:opacity-40 transition"
               >
                 Continue
