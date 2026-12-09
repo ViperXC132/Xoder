@@ -99,7 +99,7 @@ export default function Browser() {
     const webview = refs.current.get(active.id);
     if (webview?.loadURL) webview.loadURL(next);
     else {
-      const frame = document.querySelector<HTMLWebViewElement>(`webview[data-tab-id="${active.id}"]`) as unknown as WebviewElement | null;
+      const frame = document.querySelector<HTMLElement>(`webview[data-tab-id="${active.id}"]`) as unknown as WebviewElement | null;
       frame?.loadURL?.(next);
     }
   };
