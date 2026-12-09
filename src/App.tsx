@@ -797,7 +797,9 @@ export default function App() {
                       Run
                     </button>
                   )}
+                    </div>
                   </div>
+                  <p className="px-1 text-[10px] text-dim">Tip: type <span className="text-forge font-mono">/</span> to apply a skill to this message only.</p>
                 </form>
 
               </div>
