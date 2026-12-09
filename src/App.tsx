@@ -2,14 +2,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import TitleBar from './components/TitleBar';
-import FileExplorer from './components/FileExplorer';
 import Browser from './components/Browser';
 import Skills from './components/Skills';
 import SettingsPage from './components/SettingsPage';
 import Terminal from './components/Terminal';
 import {
   IconChat,
-  IconFiles,
   IconBrowser,
   IconSkills,
   IconSettings,
@@ -23,6 +21,8 @@ import {
 import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
 import { toolLabel, type ToolCall, type ToolResult } from './lib/tools';
 
+type ReasoningLevel = 'Ultimate' | 'High' | 'Medium' | 'Balanced' | 'Low';
+
 type Settings = {
   key: string;
   base: string;
@@ -30,6 +30,7 @@ type Settings = {
   autoApprove: boolean;
   maxToolRounds: number;
   shell: 'cmd' | 'pwsh';
+  reasoning?: ReasoningLevel;
 };
 
 type Account = { name: string; setupDone: boolean };
@@ -58,7 +59,7 @@ type ActivityItem =
   | { kind: 'user'; text: string }
   | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
 
-type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings' | 'terminal';
+type View = 'chat' | 'browser' | 'skills' | 'settings' | 'terminal';
 
 const DEFAULTS: Settings = {
   key: '',
@@ -67,6 +68,7 @@ const DEFAULTS: Settings = {
   autoApprove: true,
   maxToolRounds: 20,
   shell: 'cmd',
+  reasoning: 'Balanced',
 };
 
 const STARTERS = [
@@ -78,7 +80,6 @@ const STARTERS = [
 
 const NAV: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'chat', label: 'Chat', icon: <IconChat /> },
-  { id: 'files', label: 'Files', icon: <IconFiles /> },
   { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
   { id: 'skills', label: 'Skills', icon: <IconSkills /> },
   { id: 'settings', label: 'Settings', icon: <IconSettings /> },
@@ -168,14 +169,13 @@ export default function App() {
   const [mode, setMode] = useState<'build' | 'plan' | 'ask' | 'debug' | 'review' | 'explain'>('build');
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [reasoningMenuOpen, setReasoningMenuOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [view, setView] = useState<View>('chat');
   const [workspace, setWorkspace] = useState('');
-  const [openFile, setOpenFile] = useState<{ path: string; content: string } | null>(null);
-  const [fileRefresh, setFileRefresh] = useState(0);
   const [setupName, setSetupName] = useState('');
   const [setupKey, setSetupKey] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -185,6 +185,7 @@ export default function App() {
 
   const models = settings.models.split('\n').map((m) => m.trim()).filter(Boolean);
   const currentModel = models.includes(model) ? model : models[0] ?? '';
+  const reasoning = settings.reasoning ?? 'Balanced';
   const session = sessions.find((s) => s.id === activeId) ?? null;
   const activity = session?.activity ?? [];
   const slashMatch = input.match(/^\/([^\s]*)$/);
@@ -243,7 +244,6 @@ export default function App() {
     setActiveId(null);
     setSessionsOpen(false);
     setActivePanel(null);
-    setOpenFile(null);
     setView('chat');
   };
 
@@ -333,29 +333,6 @@ export default function App() {
     if (id === activeId) newSession();
   };
 
-  const newFolder = async () => {
-    if (!window.xoder) return;
-    let root = workspace;
-    if (!root) {
-      const picked = await window.xoder.selectFolder();
-      if (!picked.ok || !picked.path) return;
-      root = picked.path;
-      setWorkspace(root);
-    }
-    const name = prompt('Name this folder');
-    if (!name?.trim()) return;
-    const sep = root.includes('\\') ? '\\' : '/';
-    const full = root.replace(/[\\/]$/, '') + sep + name.trim();
-    const result = await window.xoder.createFolder(full);
-    if (!result.ok) {
-      alert(result.error || 'Could not create folder.');
-      return;
-    }
-    setFileRefresh((n) => n + 1);
-    setView('chat');
-    setActivePanel('files');
-  };
-
   const finishSetup = () => {
     const cleanName = setupName.trim();
     if (!/^[a-zA-Z0-9]{3,20}$/.test(cleanName)) {
@@ -388,7 +365,6 @@ export default function App() {
     setSkills(DEFAULT_SKILLS);
     setActiveId(null);
     setActivePanel(null);
-    setOpenFile(null);
     setView('chat');
     setSetupName('');
     setSetupKey('');
@@ -537,7 +513,6 @@ export default function App() {
               : a
           ),
         }));
-        setFileRefresh((n) => n + 1);
       } else if (e.type === 'error') {
         patchSession(sid, (s) => ({
           ...s,
@@ -591,7 +566,6 @@ export default function App() {
       setBusy(false);
       setBusySessionId(null);
       setStopping(false);
-      setFileRefresh((n) => n + 1);
     }
   };
 
@@ -727,14 +701,12 @@ export default function App() {
                     const full = root + (root.includes('\\\\') ? '\\\\' : '/') + name.trim();
                     const result = await window.xoder.createFile(full);
                     if (!result.ok) alert(result.error || 'Could not create file.');
-                    else { setFileRefresh((n) => n + 1); setView('chat'); setActivePanel('files'); }
+                    else { setView('chat'); setActivePanel(null); }
                   }],
-                  ['New folder', () => newFolder()],
                   ['Choose workspace', async () => {
                     const picked = await window.xoder?.selectFolder();
                     if (picked?.ok && picked.path) setWorkspace(picked.path);
                   }],
-                  ['Open Files', () => { setView('chat'); setActivePanel('files'); }],
                 ].map(([label, action]) => (
                   <button key={label as string} onClick={() => { setPlusOpen(false); void (action as () => void)(); }}
                     className="w-full text-left px-3 py-2.5 rounded-lg text-sm text-fog hover:bg-forge/10 hover:text-forge transition">{label as string}</button>
@@ -958,12 +930,12 @@ export default function App() {
             className="xoder-adaptive-panel flex-col min-w-0"
             style={{
               display: activePanel ? 'flex' : 'none',
-              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'files' || activePanel === 'terminal' ? 'min(760px, 66vw)' : 'min(620px, 56vw)',
+              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'terminal' ? 'min(760px, 66vw)' : 'min(620px, 56vw)',
               maxWidth: '100%',
             }}
           >
             <div className="h-12 shrink-0 flex items-center justify-between px-4 border-b border-edge/60 bg-[#111217]">
-              <span className="text-sm font-semibold">{activePanel === 'files' ? 'Files' : activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
+              <span className="text-sm font-semibold">{activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
               <button type="button" onClick={() => setActivePanel(null)} aria-label="Close panel" title="Close panel" className="w-8 h-8 rounded-lg text-dim hover:text-fog hover:bg-edge/60">×</button>
             </div>
             <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
@@ -975,28 +947,6 @@ export default function App() {
               </div>
               <div className="h-full min-h-0" style={{ display: activePanel === 'browser' ? 'flex' : 'none' }}>
                 <Browser />
-              </div>
-              <div className="h-full flex min-h-0" style={{ display: activePanel === 'files' ? 'flex' : 'none' }}>
-                <div className="w-64 shrink-0 border-r border-edge/40 min-h-0">
-                  <FileExplorer
-                    key={fileRefresh}
-                    rootPath={workspace}
-                    onPathChange={setWorkspace}
-                    onOpenFile={(path, content) => setOpenFile({ path, content })}
-                  />
-                </div>
-                <div className="flex-1 flex flex-col min-w-0 min-h-0">
-                  {openFile ? (
-                    <>
-                      <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40 text-xs">
-                        <span className="font-mono text-dim truncate flex-1">{openFile.path}</span>
-                        <button className="text-forge font-semibold" onClick={async () => { await window.xoder?.writeFile(openFile.path, openFile.content); setFileRefresh((n) => n + 1); }}>Save</button>
-                        <button className="text-dim" onClick={() => setOpenFile(null)}>Close</button>
-                      </div>
-                      <textarea className="flex-1 min-h-0 bg-[#08080c] p-4 font-mono text-sm resize-none outline-none" value={openFile.content} onChange={(e) => setOpenFile({ ...openFile, content: e.target.value })} />
-                    </>
-                  ) : <div className="flex-1 flex items-center justify-center text-dim text-sm">Open a file from the tree</div>}
-                </div>
               </div>
               <div className="h-full min-h-0" style={{ display: activePanel === 'terminal' ? 'block' : 'none' }}>
                 <Terminal cwd={workspace} onCwdChange={setWorkspace} />
