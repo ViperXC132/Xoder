@@ -62,7 +62,7 @@ export default function Skills({ enabled, onChange }: Props) {
                     : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 7h16M4 12h10M4 17h13"/><path d="m17 11 3 1-3 1"/></svg>}
                 </div>
                 <div className="min-w-0 flex-1"><div className="font-semibold text-sm">{s.name}</div><p className="text-xs text-dim mt-1 leading-relaxed">{s.description}</p></div>
-                <span className={`w-5 h-5 rounded-full border flex items-center justify-center ${on ? 'bg-forge border-forge text-ink' : 'border-edge text-transparent'}`}><IconCheck size={13}/></span>
+                <span className={`w-5 h-5 rounded-full border flex items-center justify-center ${on ? 'bg-forge border-forge text-ink' : 'border-edge text-transparent'}`}><IconCheck /></span>
               </div>
               {s.id.startsWith('custom-') && <span className="inline-block mt-3 text-[10px] uppercase tracking-wider text-dim">Custom skill</span>}
             </motion.button>;
