@@ -764,9 +764,11 @@ export default function App() {
                 <input value={sessionSearch} onChange={(e)=>setSessionSearch(e.target.value)} placeholder="Search sessions" className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-dim"/>
               </div>
             </div>
-            <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Recent</div>
+            <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Main</div>
+            {session && <button onClick={() => setSessionsOpen(false)} className="mx-2 mb-2 w-[calc(100%-1rem)] rounded-lg border border-edge bg-edge/30 px-3 py-3 text-left text-sm text-fog"><span className="block text-[10px] uppercase tracking-wider text-dim mb-1">Current session</span><span className="truncate block font-medium">{session.title}</span></button>}
+            <div className="px-3 pt-2 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Recent chats</div>
             <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1">
-              {sessions.filter((s) => !!s.archived === showArchived && s.title.toLowerCase().includes(sessionSearch.toLowerCase())).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((s) => (
+              {sessions.filter((s) => s.id !== activeId && !!s.archived === showArchived && s.title.toLowerCase().includes(sessionSearch.toLowerCase())).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((s) => (
                 <div
                   key={s.id}
                   className={`xoder-session group flex items-center rounded-xl text-sm border transition-colors ${
