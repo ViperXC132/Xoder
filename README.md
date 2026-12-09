@@ -10,7 +10,7 @@
 - **Sessions:** progressive landing, named sessions, search, pin, duplicate, archive, restore and delete.
 - **Skills:** create reusable workflows and apply them to individual messages with `/skill-name`.
 - **Workspace panels:** open Files, Browser, Skills, Settings and Terminal when needed while keeping chat in place.
-- **Files:** browse, create, edit, rename and delete workspace files.
+- **Files:** browse folders, create files/folders, open and edit text files, and delete selected items.
 - **Browser:** built-in browser with multiple tabs, navigation controls and localhost support.
 - **Terminal:** persistent CMD and PowerShell tabs with live output, input and command history.
 - **Local data:** SQLite-backed settings, sessions and messages with legacy localStorage migration.
