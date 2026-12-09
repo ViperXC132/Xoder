@@ -22,6 +22,8 @@ export interface ToolResult {
   name: ToolName;
   ok: boolean;
   output: string;
+  exitCode?: number;
+  durationMs?: number;
 }
 
 export const TOOL_DEFINITIONS = [
@@ -166,7 +168,9 @@ export async function executeTool(
   call: ToolCall,
   cwd: string,
   setCwd: (p: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  defaultShell: 'cmd' | 'pwsh' = 'cmd',
+  onOutput?: (text: string) => void
 ): Promise<ToolResult> {
   const api = window.xoder;
   if (!api?.isElectron) {
@@ -233,7 +237,7 @@ export async function executeTool(
       }
 
       case 'run_command': {
-        const shell = (call.args.shell === 'pwsh' ? 'pwsh' : 'cmd') as 'cmd' | 'pwsh';
+        const shell = (call.args.shell === 'pwsh' || (!call.args.shell && defaultShell === 'pwsh') ? 'pwsh' : 'cmd') as 'cmd' | 'pwsh';
         const cmdCwd = call.args.cwd ? resolvePath(call.args.cwd, cwd) : cwd;
         if (signal?.aborted) {
           return { id: call.id, name: call.name, ok: false, output: 'Command stopped.' };
@@ -241,16 +245,21 @@ export async function executeTool(
         const stopCommand = () => { void api.killExec(call.id); };
         signal?.addEventListener('abort', stopCommand, { once: true });
         let res: { ok: boolean; stdout: string; stderr: string; code: number };
+        const startedAt = Date.now();
+        const unsubscribe = api.onExecOutput?.((event) => {
+          if (event.requestId === call.id) onOutput?.(event.text);
+        });
         try {
           res = await api.exec(call.args.command || '', cmdCwd, shell, call.id);
         } finally {
+          unsubscribe?.();
           signal?.removeEventListener('abort', stopCommand);
         }
         const parts = [];
         if (res.stdout) parts.push(res.stdout);
         if (res.stderr) parts.push(res.stderr);
-        const out = parts.join('\n').trim() || `exit ${res.code}`;
-        return { id: call.id, name: call.name, ok: res.ok, output: out.slice(0, 30000) };
+        const out = parts.join('\n').trim() || '(no output)';
+        return { id: call.id, name: call.name, ok: res.ok, output: out.slice(0, 30000), exitCode: res.code, durationMs: Date.now() - startedAt };
       }
 
       default:
