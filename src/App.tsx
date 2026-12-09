@@ -641,7 +641,7 @@ export default function App() {
         signal: ac.signal,
         onEvent,
         approveTool: async (call) => window.confirm(
-          'Allow Xoder to perform this action?\\n\\n' + call.name + '\\n' + JSON.stringify(call.args, null, 2)
+          `Allow Xoder to perform this action?\n\n${call.name}\n${JSON.stringify(call.args, null, 2)}`
         ),
       });
       appendAgentText('', true);
