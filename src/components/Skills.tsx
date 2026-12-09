@@ -44,7 +44,7 @@ export default function Skills({ enabled, onChange }: Props) {
           <div><p className="text-[11px] uppercase tracking-[.22em] text-forge font-semibold">Xoder capabilities</p>
             <h1 className="text-3xl font-bold tracking-tight mt-1">Skills</h1>
             <p className="text-sm text-dim mt-1">Choose the workflows Xoder should use. Create your own when you need more power.</p></div>
-          <button onClick={() => setAdding(true)} className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-forge px-4 py-2.5 text-sm font-semibold text-ink hover:brightness-110"><IconPlus size={16}/> Add skill</button>
+          <button onClick={() => setAdding(true)} className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-forge px-4 py-2.5 text-sm font-semibold text-ink hover:brightness-110"><IconPlus /> Add skill</button>
         </div>
         <div className="flex items-center gap-3 rounded-xl border border-edge bg-panel/60 px-3 py-2.5">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
