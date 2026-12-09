@@ -243,6 +243,10 @@ export default function App() {
     setView('chat');
     setSetupName('');
     setSetupKey('');
+    setSetupError('');
+    setQuickMessages([]);
+    setQuickInput('');
+    setQuickOpen(false);
   };
 
   const askWhileWorking = async () => {
@@ -383,7 +387,7 @@ export default function App() {
         signal: ac.signal,
         onEvent,
       });
-      const skillBlock = selectedSkill?.id === 'skill-creator'
+      const skillBlock = skillsToApply.some((skill) => skill.id === 'skill-creator')
         ? finalMessages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n').match(/<xoder-skill>\s*(\{[\s\S]*?\})\s*<\/xoder-skill>/i)
         : null;
       if (skillBlock) {
