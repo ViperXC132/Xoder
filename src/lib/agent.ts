@@ -132,7 +132,9 @@ export async function runAgent(opts: {
   const mode = settings.mode || 'build';
   const allowedToolNames = mode === 'review'
     ? ['list_dir', 'read_file', 'get_cwd']
-    : ['list_dir', 'read_file', 'write_file', 'create_folder', 'delete_path', 'rename_path', 'run_command', 'get_cwd', 'set_cwd'];
+    : mode === 'build' || mode === 'debug'
+      ? ['list_dir', 'read_file', 'write_file', 'create_folder', 'delete_path', 'rename_path', 'run_command', 'get_cwd', 'set_cwd']
+      : [];
   const toolsEnabled = mode === 'build' || mode === 'debug' || mode === 'review';
   const modeInstructions: Record<NonNullable<AgentSettings['mode']>, string> = {
     build: 'MODE: BUILD. Implement the requested changes using the available tools. Verify important results.',
