@@ -187,6 +187,14 @@ export default function App() {
     setView('chat');
   };
 
+  const renameSession = (id: string, currentTitle: string) => {
+    const nextTitle = window.prompt('Rename session', currentTitle);
+    if (nextTitle === null) return;
+    const title = nextTitle.trim();
+    if (!title) return;
+    patchSession(id, (s) => ({ ...s, title: title.slice(0, 80) }));
+  };
+
   const removeSession = (id: string) => {
     setSessions((s) => s.filter((x) => x.id !== id));
     if (id === activeId) newSession();
@@ -614,8 +622,20 @@ export default function App() {
                     )}
                   </button>
                   <button
+                    type="button"
+                    onClick={() => renameSession(s.id, s.title)}
+                    aria-label={`Rename ${s.title}`}
+                    title="Rename session"
+                    className="px-2 opacity-0 group-hover:opacity-100 focus:opacity-100 text-dim hover:text-forge transition"
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => removeSession(s.id)}
-                    className="px-2 opacity-0 group-hover:opacity-100 text-dim hover:text-red-400 transition"
+                    aria-label={`Delete ${s.title}`}
+                    title="Delete session"
+                    className="px-2 opacity-0 group-hover:opacity-100 focus:opacity-100 text-dim hover:text-red-400 transition"
                   >
                     ×
                   </button>
