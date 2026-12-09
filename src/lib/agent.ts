@@ -98,26 +98,28 @@ export async function streamText(
   const dec = new TextDecoder();
   let buf = '';
   let full = '';
+  const consumeLine = (line: string) => {
+    const t = line.trim();
+    if (!t.startsWith('data:')) return;
+    const d = t.slice(5).trim();
+    if (!d || d === '[DONE]') return;
+    try {
+      const tok = JSON.parse(d).choices?.[0]?.delta?.content;
+      if (typeof tok === 'string' && tok) {
+        full += tok;
+        onToken(tok);
+      }
+    } catch { /* Ignore incomplete or non-content SSE frames. */ }
+  };
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     buf += dec.decode(value, { stream: true });
     const lines = buf.split('\n');
     buf = lines.pop() ?? '';
-    for (const line of lines) {
-      const t = line.trim();
-      if (!t.startsWith('data:')) continue;
-      const d = t.slice(5).trim();
-      if (d === '[DONE]') continue;
-      try {
-        const tok = JSON.parse(d).choices?.[0]?.delta?.content;
-        if (tok) {
-          full += tok;
-          onToken(tok);
-        }
-      } catch { /* */ }
-    }
+    for (const line of lines) consumeLine(line);
   }
+  if (buf.trim()) consumeLine(buf);
   return full;
 }
 
