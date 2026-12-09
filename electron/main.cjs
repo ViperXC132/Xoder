@@ -165,6 +165,9 @@ function createWindow() {
   if (icon) winOpts.icon = icon;
 
   mainWindow = new BrowserWindow(winOpts);
+  // Keep the maximized window inside the Windows work area so the taskbar remains visible.
+  mainWindow.setFullScreenable(false);
+  mainWindow.setMenuBarVisibility(false);
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
