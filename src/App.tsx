@@ -298,7 +298,7 @@ export default function App() {
         const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
         return { name: file.name, type: file.type, dataUrl };
       }
-      const isText = file.type.startsWith('text/') || /\\.(txt|md|mdx|json|js|jsx|ts|tsx|css|html|xml|yaml|yml|toml|py|cs|java|kt|rs|go|c|cpp|h|hpp|sh|bat|ps1|sql|log|csv|env|ini)$/i.test(file.name);
+      const isText = file.type.startsWith('text/') || /\.(txt|md|mdx|json|js|jsx|ts|tsx|css|html|xml|yaml|yml|toml|py|cs|java|kt|rs|go|c|cpp|h|hpp|sh|bat|ps1|sql|log|csv|env|ini)$/i.test(file.name);
       return { name: file.name, type: file.type || 'application/octet-stream', ...(isText && file.size <= 2_000_000 ? { text: await file.text() } : {}) };
     }));
     setAttachments((current) => [...current, ...loaded].slice(0, 12));
