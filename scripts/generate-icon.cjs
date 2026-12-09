@@ -22,11 +22,11 @@ for (let y = 0; y < size; y++) {
   }
 }
 const rowBytes = size * 4;
-const xor = Buffer.alloc((rowBytes + 3) * size);
+const xor = Buffer.alloc(rowBytes * size);
 for (let y = 0; y < size; y++) {
   for (let x = 0; x < size; x++) {
     const src = (y * size + x) * 4;
-    const dst = (y * (rowBytes + 3)) + x * 4;
+    const dst = (y * rowBytes) + x * 4;
     xor[dst] = pixels[src + 2];
     xor[dst + 1] = pixels[src + 1];
     xor[dst + 2] = pixels[src];
