@@ -522,3 +522,23 @@ body { background: #0d0e12; }
   min-height: 0;
   border: 0;
 }
+
+/* Xoder 4.0 adaptive workspace panels */
+.xoder-adaptive-panel {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  background: #101116;
+  border-left: 1px solid #2b2d36;
+  box-shadow: -24px 0 64px rgba(0,0,0,.34);
+  animation: xoder-panel-in .16s ease-out both;
+}
+@keyframes xoder-panel-in {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (max-width: 760px) {
+  .xoder-adaptive-panel { width: 100% !important; }
+}
