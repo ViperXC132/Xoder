@@ -542,3 +542,58 @@ body { background: #0d0e12; }
 @media (max-width: 760px) {
   .xoder-adaptive-panel { width: 100% !important; }
 }
+
+
+/* Xoder monochrome refresh */
+:root {
+  --xoder-bg: #090a0c;
+  --xoder-panel: #111216;
+  --xoder-panel-raised: #181a20;
+  --xoder-line: rgba(210, 214, 224, .12);
+  --xoder-glow: rgba(220, 224, 232, .08);
+}
+html, body, #root { background: #090a0c; }
+body, .xoder-shell { background: #090a0c !important; }
+.xoder-shell { color: #e7e8eb; }
+.xoder-rail, .xoder-conversations, .xoder-topbar, .xoder-composer-wrap, .xoder-quick-panel {
+  background: #101115 !important;
+  border-color: #292b32 !important;
+  backdrop-filter: blur(14px);
+}
+.xoder-topbar { min-height: 78px; height: 78px; }
+.xoder-rail { background: #0d0e11 !important; }
+.xoder-hero-orb, .xoder-orb-core { display: none !important; }
+.xoder-center-brand { min-height: 52vh; }
+.xoder-center-brand h1 { color: #f4f4f5; text-shadow: 0 12px 55px rgba(255,255,255,.07); }
+.xoder-hero, .xoder-starters { display: none !important; }
+.xoder-composer-wrap { background: #0b0c0f !important; }
+.xoder-composer { background: #14161b !important; border-color: #343740 !important; box-shadow: 0 12px 34px rgba(0,0,0,.24) !important; }
+.xoder-composer:focus-within { border-color: #777b86 !important; box-shadow: 0 0 0 3px rgba(210,214,224,.07) !important; }
+.xoder-new-session, .xoder-run-button { background: #d9dbe1 !important; color: #111216 !important; box-shadow: none !important; }
+.xoder-new-session:hover, .xoder-run-button:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.xoder-quick-toggle { border-color: #343740 !important; background: #17191e !important; color: #d1d3da !important; }
+.xoder-quick-toggle:hover { background: #24262d !important; border-color: #555963 !important; color: #fff !important; }
+.xoder-session.bg-forge\/\\[.08\\] { background: #202228 !important; border-color: #41444d !important; }
+.xoder-workspace-footer, .xoder-settings-card, .xoder-skill-card { background: #14161b !important; border-color: #30333b !important; }
+.xoder-shell [class*="text-forge"], .xoder-shell [class*="hover:text-forge"]:hover { color: #d8dae0 !important; }
+.xoder-shell [class*="bg-forge"] { background-color: rgba(210,214,224,.12) !important; }
+.xoder-shell [class*="border-forge"] { border-color: rgba(210,214,224,.28) !important; }
+.xoder-shell [class*="hover:bg-forge"]:hover { background-color: rgba(210,214,224,.1) !important; }
+.xoder-shell [class*="shadow-forge"] { box-shadow: none !important; }
+.xoder-shell button:focus-visible, .xoder-shell input:focus-visible, .xoder-shell textarea:focus-visible, .xoder-shell select:focus-visible { outline-color: #c4c7cf !important; }
+.xoder-shell .xoder-starter-card { background: #15171c !important; border-color: #30333b !important; }
+.xoder-shell .xoder-starter-card:hover { background: #202228 !important; border-color: #626671 !important; }
+.xoder-adaptive-panel { background: #101115; border-left: 1px solid #292b32; }
+.xoder-quick-panel { border-color: #292b32 !important; }
+.xoder-topbar button, .xoder-topbar span { position: relative; z-index: 1; }
+.xoder-topbar { -webkit-app-region: drag; }
+.xoder-topbar button, .xoder-topbar input { -webkit-app-region: no-drag; }
+.xoder-center-brand { animation: xoder-brand-in .5s cubic-bezier(.2,.8,.2,1) both; }
+.xoder-session { transition: background .18s ease, border-color .18s ease, transform .18s ease; }
+.xoder-session:hover { transform: translateX(2px); }
+@keyframes xoder-brand-in { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .xoder-center-brand, .xoder-session { animation: none !important; transition: none !important; } }
+
+.xoder-shell .xoder-new-session, .xoder-shell .xoder-run-button { background: #d9dbe1 !important; color: #111216 !important; }
+.xoder-shell .xoder-new-session:hover, .xoder-shell .xoder-run-button:hover:not(:disabled) { background: #f0f1f4 !important; }
+.xoder-shell .xoder-center-brand h1 { color: #f4f4f5 !important; }
