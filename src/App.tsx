@@ -237,33 +237,49 @@ export default function App() {
   const askWhileWorking = async () => {
     const question = quickInput.trim();
     if (!question || quickBusy) return;
+    if (!settings.key || !currentModel) {
+      setQuickMessages((items) => [...items, { role: 'assistant', content: 'Add an API key and model in Settings to use Quick Assistant.' }]);
+      return;
+    }
     setQuickInput('');
-    setQuickMessages((items) => [...items, { role: 'user', content: question }]);
+    const next = [...quickMessages, { role: 'user' as const, content: question }];
+    setQuickMessages(next);
     setQuickBusy(true);
     try {
-      const response = await fetch(`${settings.base.replace(/\/$/, '')}/chat/completions`, {
+      const liveActivity = busy && busySessionId ? (sessions.find((s) => s.id === busySessionId)?.activity ?? []).slice(-8).map((item) => item.kind === 'tool' ? toolLabel(item.call, item.result) : item.kind === 'text' ? item.text : item.kind === 'user' ? item.text : item.kind === 'error' ? item.text : '').join('\n') : '';
+      const response = await fetch(settings.base.replace(/\/$/, '') + '/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.key}` },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + settings.key },
         body: JSON.stringify({
-          model: currentModel,
-          stream: false,
+          model: currentModel, stream: false,
           messages: [
-            { role: 'system', content: 'You are Xoder’s quick assistant alongside a separate coding task. Answer short questions directly. You cannot inspect live tool state; if asked what Xoder is doing, summarize the latest activity items supplied below and be honest about uncertainty.' },
-            { role: 'user', content: `Current task activity:\n${(sessions.find((s) => s.id === busySessionId)?.activity ?? []).slice(-8).map((item) => item.kind === 'tool' ? toolLabel(item.call, item.result) : item.kind === 'text' ? item.text : item.kind === 'user' ? item.text : item.kind === 'error' ? item.text : '').join('\n')}\n\nQuestion: ${question}` },
+            { role: 'system', content: 'You are Xoder Quick Assistant, a separate general-purpose chat companion. You have NO tools, filesystem access, browser access, terminal access, or ability to control the main agent. Answer everyday questions normally. If asked what the main agent is doing, use only this optional live activity context and be transparent if it is empty: ' + (liveActivity || 'No main task is currently running.') },
+            ...next.map((m) => ({ role: m.role, content: m.content })),
           ],
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message || `API ${response.status}`);
+      if (!response.ok) throw new Error(data.error?.message || 'API ' + response.status);
       setQuickMessages((items) => [...items, { role: 'assistant', content: data.choices?.[0]?.message?.content || 'No response.' }]);
     } catch (error) {
-      setQuickMessages((items) => [...items, { role: 'assistant', content: `Quick ask failed: ${(error as Error).message}` }]);
+      setQuickMessages((items) => [...items, { role: 'assistant', content: 'Quick assistant failed: ' + (error as Error).message }]);
     } finally { setQuickBusy(false); }
   };
 
   const send = async (text: string) => {
-    const q = text.trim();
+    let q = text.trim();
     if (!q || busy) return;
+    let selectedSkill: Skill | undefined;
+    const slash = q.match(/^\/([a-zA-Z0-9_-]+)(?:\s+|$)/);
+    if (slash) {
+      const wanted = slash[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+      selectedSkill = skills.find((skill) => skill.name.toLowerCase().replace(/[^a-z0-9]/g, '') === wanted);
+      if (!selectedSkill) {
+        alert('Skill /' + slash[1] + ' was not found. Check the Skills page.');
+        return;
+      }
+      q = q.slice(slash[0].length).trim() || ('Use the ' + selectedSkill.name + ' skill and explain what it can do.');
+    }
     if (!settings.key || !models.length) {
       setView('settings');
       return;
@@ -302,7 +318,8 @@ export default function App() {
     const ac = new AbortController();
     abortRef.current = ac;
 
-    const skillHint = skills.length > 0 ? `\n\nActive skills:\n${skills.map((s) => `## ${s.name}\n${s.description}\n${s.instruction}`).join('\n\n')}` : '';
+    const skillsToApply = selectedSkill ? [selectedSkill] : skills;
+    const skillHint = skillsToApply.length ? '\n\nApply these skills where relevant:\n' + skillsToApply.map((s) => '## ' + s.name + '\n' + s.description + '\n' + s.instruction).join('\n\n') : '';
 
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
