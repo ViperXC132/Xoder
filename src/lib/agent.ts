@@ -1,8 +1,10 @@
 import { TOOL_DEFINITIONS, executeTool, parseToolCallsFromMessage, parseXmlToolCalls, type ToolCall, type ToolResult } from './tools';
 import { xoderSystemPrompt } from '../config/systemPrompt';
 
+export type AgentContent = string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[];
+
 export type AgentMessage =
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: AgentContent }
   | { role: 'assistant'; content: string; tool_calls?: any[] }
   | { role: 'tool'; tool_call_id: string; content: string; name?: string }
   | { role: 'system'; content: string };
@@ -120,7 +122,7 @@ export async function streamText(
 
 export async function runAgent(opts: {
   settings: AgentSettings;
-  userMessage: string;
+  userMessage: AgentContent;
   history: AgentMessage[];
   cwd: string;
   setCwd: (p: string) => void;

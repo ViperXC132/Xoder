@@ -78,7 +78,6 @@ const STARTERS = [
 
 const NAV: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'chat', label: 'Chat', icon: <IconChat /> },
-  { id: 'files', label: 'Files', icon: <IconFiles /> },
   { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
   { id: 'skills', label: 'Skills', icon: <IconSkills /> },
   { id: 'settings', label: 'Settings', icon: <IconSettings /> },
@@ -157,6 +156,12 @@ export default function App() {
   const [showArchived, setShowArchived] = useState(false);
   const [activePanel, setActivePanel] = useState<Exclude<View, 'chat'> | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [attachments, setAttachments] = useState<{ name: string; type: string; text?: string; dataUrl?: string }[]>([]);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
   const [conversationWidth, setConversationWidth] = useState(264);
   const [resizingConversations, setResizingConversations] = useState(false);
   const [setupError, setSetupError] = useState('');
@@ -185,8 +190,7 @@ export default function App() {
   const slashMatch = input.match(/^\/([^\s]*)$/);
   const slashQuery = slashMatch?.[1]?.toLowerCase() ?? null;
   const slashSuggestions = slashQuery === null ? [] : skills
-    .filter((skill) => skill.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, '')))
-    .slice(0, 6);
+    .filter((skill) => skill.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, '')));
   const skillCommand = (name: string) => name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
   useEffect(() => {
@@ -251,6 +255,7 @@ export default function App() {
       const mod = event.ctrlKey || event.metaKey;
       if (!mod) {
         if (event.key === 'Escape') {
+          setModeOpen(false); setModelOpen(false); setRenameTarget(null);
           setSessionsOpen(false);
           setActivePanel(null);
           setQuickOpen(false);
@@ -279,12 +284,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleShortcut);
   }, []);
 
-  const renameSession = (id: string, currentTitle: string) => {
-    const nextTitle = window.prompt('Rename session', currentTitle);
-    if (nextTitle === null) return;
-    const title = nextTitle.trim();
-    if (!title) return;
-    patchSession(id, (s) => ({ ...s, title: title.slice(0, 80) }));
+  const renameSession = (id: string, currentTitle: string) => { setRenameTarget(id); setRenameValue(currentTitle); };
+  const commitRename = () => {
+    const title = renameValue.trim();
+    if (!renameTarget || !title) return;
+    patchSession(renameTarget, (s) => ({ ...s, title: title.slice(0, 80) }));
+    setRenameTarget(null); setRenameValue('');
+  };
+  const loadAttachments = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const loaded = await Promise.all(Array.from(files).map(async (file) => {
+      if (file.type.startsWith('image/')) {
+        const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
+        return { name: file.name, type: file.type, dataUrl };
+      }
+      const isText = file.type.startsWith('text/') || /\.(txt|md|mdx|json|js|jsx|ts|tsx|css|html|xml|yaml|yml|toml|py|cs|java|kt|rs|go|c|cpp|h|hpp|sh|bat|ps1|sql|log|csv|env|ini)$/i.test(file.name);
+      return { name: file.name, type: file.type || 'application/octet-stream', ...(isText && file.size <= 2_000_000 ? { text: await file.text() } : {}) };
+    }));
+    setAttachments((current) => [...current, ...loaded].slice(0, 12));
   };
 
   const togglePinSession = (id: string) => {
@@ -429,7 +446,12 @@ export default function App() {
 
   const send = async (text: string) => {
     let q = text.trim();
-    if (!q || busy) return;
+    const attached = attachments;
+    if ((!q && !attached.length) || busy) return;
+    const attachmentSummary = attached.length ? '\n\nAttached files: ' + attached.map((file) => file.name).join(', ') : '';
+    const attachmentText = attached.filter((file) => file.text !== undefined).map((file) => `\n\n--- ${file.name} ---\n${file.text}`).join('');
+    const imageParts = attached.filter((file) => file.dataUrl).map((file) => ({ type: 'image_url' as const, image_url: { url: file.dataUrl! } }));
+    const visibleQuestion = (q || 'Please inspect the attached files.') + attachmentSummary;
     let selectedSkill: Skill | undefined;
     const slash = q.match(/^\/([a-zA-Z0-9_-]+)(?:\s+|$)/);
     if (slash) {
@@ -452,6 +474,7 @@ export default function App() {
     }
 
     setInput('');
+    setAttachments([]);
     setBusy(true);
     setStopping(false);
     setView('chat');
@@ -464,7 +487,7 @@ export default function App() {
       id = newId;
       const now = Date.now();
       setSessions((s) => [
-        { id: newId, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }], createdAt: now, updatedAt: now, workspacePath: workspace },
+        { id: newId, title: (q || attached[0]?.name || 'New session').slice(0, 48), messages: [], activity: [{ kind: 'user', text: visibleQuestion }], createdAt: now, updatedAt: now, workspacePath: workspace },
         ...s,
       ]);
       setActiveId(newId);
@@ -472,7 +495,7 @@ export default function App() {
       history = session?.messages ?? [];
       patchSession(id, (s) => ({
         ...s,
-        activity: [...s.activity, { kind: 'user', text: q }],
+        activity: [...s.activity, { kind: 'user', text: visibleQuestion }],
       }));
     }
 
@@ -552,7 +575,7 @@ export default function App() {
           shell: settings.shell,
           mode,
         },
-        userMessage: q + skillHint,
+        userMessage: imageParts.length ? [{ type: 'text', text: (q || 'Please inspect the attached files.') + attachmentSummary + attachmentText + skillHint }, ...imageParts] : (q || 'Please inspect the attached files.') + attachmentSummary + attachmentText + skillHint,
         history,
         cwd: workspace || '.',
         setCwd: setWorkspace,
@@ -754,7 +777,7 @@ export default function App() {
 
         {view === 'chat' && sessionsOpen && (
           <>
-          <aside style={{ width: 320, position: 'absolute', top: 50, bottom: 0, left: session ? 68 : 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
+          <aside style={{ width: 320, position: 'absolute', top: 76, bottom: 0, left: 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
             <div className="xoder-conversations-head p-4 border-b border-edge/40 space-y-3">
               <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Sessions</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.filter((s) => !!s.archived === showArchived).length}</span></div>
               <button type="button" onClick={() => setShowArchived((value) => !value)} className="text-left text-[11px] text-dim hover:text-forge">{showArchived ? '← Back to recent sessions' : 'View archived sessions →'}</button>
@@ -764,9 +787,9 @@ export default function App() {
                 <input value={sessionSearch} onChange={(e)=>setSessionSearch(e.target.value)} placeholder="Search sessions" className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-dim"/>
               </div>
             </div>
-            <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Recent</div>
+            <div className="px-3 pt-4 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Main</div>{session && <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg border border-edge bg-edge/30 px-3 py-2.5"><button onClick={()=>setSessionsOpen(false)} className="min-w-0 flex-1 text-left text-sm text-fog"><span className="block text-[10px] uppercase tracking-wider text-dim mb-1">Main session</span><span className="truncate block font-medium">{session.title}</span></button><button type="button" onClick={()=>renameSession(session.id,session.title)} title="Rename main session" className="rounded-md px-2 py-1 text-dim hover:bg-edge hover:text-fog">✎</button></div>}<div className="px-3 pt-2 pb-2 text-[10px] uppercase tracking-[.18em] text-dim font-semibold">Recent chats</div>
             <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-1">
-              {sessions.filter((s) => !!s.archived === showArchived && s.title.toLowerCase().includes(sessionSearch.toLowerCase())).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((s) => (
+              {sessions.filter((s) => s.id !== activeId && !!s.archived === showArchived && s.title.toLowerCase().includes(sessionSearch.toLowerCase())).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)).map((s) => (
                 <div
                   key={s.id}
                   className={`xoder-session group flex items-center rounded-xl text-sm border transition-colors ${
@@ -815,50 +838,31 @@ export default function App() {
         <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           {view === 'chat' && (
             <>
-              <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]">
-                <div className="min-w-0 flex items-center gap-2">
-                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
-                    <span className="text-[11px] text-dim">Session /</span>
-                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
-                    <span className="text-dim text-xs">⌄</span>
-                  </button>
-                  <span className="text-[10px] text-dim">{account.name}</span>
+              <div className="xoder-topbar h-[76px] shrink-0 border-b border-edge/50 flex items-center gap-3 px-5 relative">
+                <div className="min-w-0 flex items-center gap-2 z-10">
+                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2.5 text-left hover:bg-edge/50 transition" title="Open sessions">
+                    <span className="text-[11px] text-dim">Session /</span><span className="max-w-[220px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span><span className="text-dim text-xs">⌄</span>
+                  </button><span className="text-[10px] text-dim">{account.name}</span>
                 </div>
-                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
-                {busy && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
-                    <IconSpinner className="animate-spin" />
-                    {busySessionId && sessions.find((s) => s.id === busySessionId)
-                      ? `Working · ${sessions.find((s) => s.id === busySessionId)?.title}`
-                      : 'Working'}
-                  </span>
-                )}
-                <div className="flex-1" />
-
+                <div className="xoder-centered-brand" aria-label="Xoder">Xoder</div>
+                <div className="ml-auto flex items-center gap-1.5 z-10">
+                  <div className="relative"><button type="button" onClick={() => {setModeOpen(v=>!v);setModelOpen(false);}} className="xoder-toolbar-select" aria-expanded={modeOpen}>{mode[0].toUpperCase()+mode.slice(1)} <span>⌄</span></button>
+                    {modeOpen && <div className="xoder-menu-popover">{(['build','plan','ask','debug','review','explain'] as const).map(value=><button key={value} onClick={()=>{setMode(value);setModeOpen(false);}} className={mode===value?'selected':''}>{value[0].toUpperCase()+value.slice(1)}</button>)}</div>}
+                  </div>
+                  <div className="relative"><button type="button" onClick={() => {setModelOpen(v=>!v);setModeOpen(false);}} className="xoder-toolbar-select xoder-model-select" aria-expanded={modelOpen}>{currentModel || 'Select model'} <span>⌄</span></button>
+                    {modelOpen && <div className="xoder-menu-popover xoder-model-menu">{models.map(value=><button key={value} onClick={()=>{setModel(value);setModelOpen(false);}} className={currentModel===value?'selected':''}>{value}</button>)}<button onClick={()=>{setView('chat');setActivePanel('settings');setModelOpen(false);}}>Manage models…</button></div>}
+                  </div>
+                  <div className="flex items-center gap-1 border-l border-edge/60 pl-2 ml-1">
+                    {NAV.map(n=><button key={n.id} title={n.label} onClick={()=>{setSessionsOpen(false);if(n.id==='chat'){setView('chat');setActivePanel(null);}else{setView('chat');setActivePanel(current=>current===n.id?null:n.id as Exclude<View,'chat'>);}}} className={`xoder-toolbar-icon ${(n.id==='chat'?view==='chat'&&activePanel===null:activePanel===n.id)?'active':''}`}>{n.icon}</button>)}
+                    <button onClick={()=>setQuickOpen(v=>!v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2.5 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2"/></svg>Quick assistant</button>
+                  </div>
+                  {busy && <span className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-edge/30 px-2.5 py-1 text-[11px] text-fog"><IconSpinner className="animate-spin"/>Working</span>}
+                </div>
               </div>
 
               <div className="xoder-chat-scroll flex-1 overflow-y-auto">
                 <div className="xoder-chat-content max-w-3xl mx-auto px-6 py-8 space-y-5">
-                  {!session && (
-                    <motion.div initial={{ opacity: 0, y: 18, scale: .985 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .42, ease: [0.2, 0.8, 0.2, 1] }} className="xoder-hero pt-10 pb-8">
-                      <div className="xoder-hero-orb mb-7"><div className="xoder-orb-core"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z"/></svg></div></div>
-                      <p className="xoder-eyebrow">YOUR AI BUILD PARTNER</p><h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-3">
-                        What should we <span className="text-forge">build</span>?
-                      </h1>
-                      <p className="text-dim text-sm mb-8 max-w-lg leading-relaxed">Turn ideas into working software. Describe what you want to build, and let Xoder handle the heavy lifting.</p>
-                      <div className="xoder-starters grid sm:grid-cols-2 gap-3">
-                        {STARTERS.map((t, index) => (
-                          <button
-                            key={t}
-                            onClick={() => send(t)}
-                            className="xoder-starter-card group block w-full text-left text-sm border border-edge rounded-2xl px-4 py-4 hover:border-forge/50 hover:bg-forge/5 transition"
-                          >
-                            <span className="xoder-starter-icon">{["✦", "⌘", "◈", "↗"][index]}</span><span className="block font-medium mt-3">{t}</span><span className="block text-[11px] text-dim mt-1">Start with this idea <span className="text-forge opacity-0 group-hover:opacity-100 transition-opacity">→</span></span>
-                          </button>
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
+                  {!session && <motion.div initial={{opacity:0,scale:.96}} animate={{opacity:1,scale:1}} transition={{duration:.5}} className="xoder-empty-center"><div className="xoder-empty-mark">X</div><div className="xoder-empty-wordmark">Xoder</div><p className="text-xs text-dim mt-2">Start a conversation</p></motion.div>}
 
                   {activity.map((item, i) => (
                     <Row key={i} item={item} onSelect={(value) => {
@@ -877,7 +881,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="xoder-composer-wrap shrink-0 border-t border-edge/40 p-5 bg-[#0c0c12]">
+              <div className="xoder-composer-wrap shrink-0 border-t border-edge/40 p-5 bg-[#0c0c12]"><input ref={attachmentInputRef} type="file" multiple className="hidden" onChange={event=>{void loadAttachments(event.target.files);event.target.value="";}}/>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -885,25 +889,7 @@ export default function App() {
                   }}
                   className="xoder-composer max-w-3xl mx-auto flex flex-col gap-2 items-stretch"
                 >
-                  {models.length > 0 && (
-                    <div className="flex items-center gap-2 px-2 pb-1 flex-wrap">
-                      <span className="text-[10px] text-dim uppercase tracking-wider">Mode</span>
-                      <select aria-label="AI mode" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className="max-w-[150px] min-w-0 bg-transparent border-0 text-xs text-forge outline-none">
-                        <option value="build">Build</option>
-                        <option value="plan">Plan</option>
-                        <option value="ask">Ask</option>
-                        <option value="debug">Debug</option>
-                        <option value="review">Review</option>
-                        <option value="explain">Explain</option>
-                      </select>
-                      {models.length > 0 && <>
-                        <span className="text-[10px] text-dim uppercase tracking-wider ml-2">Model</span>
-                        <select aria-label="AI model" value={currentModel} onChange={(e) => setModel(e.target.value)} className="max-w-[280px] min-w-0 bg-transparent border-0 text-xs text-dim outline-none">
-                          {models.map((m) => <option key={m} value={m}>{m}</option>)}
-                        </select>
-                      </>}
-                    </div>
-                  )}
+
                   <div className="relative">
                     {slashQuery !== null && slashSuggestions.length > 0 && (
                       <div className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-xl border border-edge bg-[#171720] shadow-2xl">
@@ -921,7 +907,8 @@ export default function App() {
                         ))}
                       </div>
                     )}
-                    <div className="flex gap-3 items-end">
+                    {attachments.length>0 && <div className="flex flex-wrap gap-2 px-1 pb-1">{attachments.map((file,index)=><span key={file.name+index} className="xoder-attachment-chip">{file.type.startsWith("image/")?"▧":"▤"} {file.name}<button type="button" onClick={()=>setAttachments(all=>all.filter((_,i)=>i!==index))}>×</button></span>)}</div>}
+                    <div className="flex gap-3 items-end"><button type="button" onClick={()=>attachmentInputRef.current?.click()} className="xoder-attach-button" title="Attach files">＋</button>
                   <textarea
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
@@ -950,7 +937,7 @@ export default function App() {
                   ) : (
                     <button
                       type="submit"
-                      disabled={!input.trim()}
+                      disabled={!input.trim() && attachments.length===0}
                       className="xoder-run-button px-6 min-h-[48px] rounded-xl bg-forge text-ink font-semibold text-sm disabled:opacity-40"
                     >
                       Run
@@ -958,7 +945,7 @@ export default function App() {
                   )}
                     </div>
                   </div>
-                  <p className="px-1 text-[10px] text-dim">Tip: type <span className="text-forge font-mono">/</span> to apply a skill to this message only.</p>
+                  <p className="px-1 text-[10px] text-dim">Type <span className="font-mono text-fog">/</span> to browse all skills · Attach images, code and text files</p>
                 </form>
 
               </div>
@@ -1015,6 +1002,7 @@ export default function App() {
             </div>
           </aside>
         </div>
+        {renameTarget && <div className="xoder-modal-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setRenameTarget(null);}}><form className="xoder-rename-modal" onSubmit={event=>{event.preventDefault();commitRename();}}><h3>Rename session</h3><input autoFocus value={renameValue} onChange={event=>setRenameValue(event.target.value)} maxLength={80} placeholder="Session name"/><div><button type="button" onClick={()=>setRenameTarget(null)}>Cancel</button><button type="submit" disabled={!renameValue.trim()}>Save name</button></div></form></div>}
         {quickOpen && (
           <aside className="xoder-quick-panel w-[360px] max-w-[42vw] shrink-0 border-l border-edge/50 bg-[#0b0b12] flex flex-col min-h-0 animate-pop">
             <div className="h-12 px-4 flex items-center gap-2 border-b border-edge/50">

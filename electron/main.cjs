@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs').promises;
 const fsSync = require('fs');
@@ -144,10 +144,15 @@ function iconPath() {
 
 function createWindow() {
   const winOpts = {
-    width: 1440,
-    height: 920,
-    minWidth: 1000,
-    minHeight: 640,
+    width: Math.min(1440, screen.getPrimaryDisplay().workArea.width),
+    height: Math.min(900, screen.getPrimaryDisplay().workArea.height),
+    minWidth: 900,
+    minHeight: 600,
+    center: true,
+    maximizable: true,
+    fullscreenable: false,
+    skipTaskbar: false,
+    kiosk: false,
     backgroundColor: '#0d0d14',
     frame: false,
     titleBarStyle: 'hidden',
@@ -165,6 +170,16 @@ function createWindow() {
   if (icon) winOpts.icon = icon;
 
   mainWindow = new BrowserWindow(winOpts);
+  // Keep restored frameless windows inside the usable desktop area so they never cover the Windows taskbar.
+  mainWindow.on('restore', () => {
+    const area = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+    const bounds = mainWindow.getBounds();
+    const width = Math.min(bounds.width, area.width);
+    const height = Math.min(bounds.height, area.height);
+    mainWindow.setBounds({ x: Math.max(area.x, Math.min(bounds.x, area.x + area.width - width)), y: Math.max(area.y, Math.min(bounds.y, area.y + area.height - height)), width, height });
+    mainWindow.setAlwaysOnTop(false);
+    mainWindow.setSkipTaskbar(false);
+  });
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();

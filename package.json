@@ -2,7 +2,7 @@
   "name": "xoder",
   "private": true,
   "type": "module",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "description": "Xoder — autonomous AI software engineer",
   "author": "Xoder",
   "main": "electron/main.cjs",
