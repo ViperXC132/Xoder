@@ -729,7 +729,7 @@ export default function App() {
                     e.preventDefault();
                     send(input);
                   }}
-                  className="xoder-composer max-w-3xl mx-auto flex gap-3 items-end"
+                  className="xoder-composer max-w-3xl mx-auto flex flex-col gap-2 items-stretch"
                 >
                   {models.length > 0 && (
                     <div className="flex items-center gap-2 px-2 pb-1">
@@ -823,18 +823,24 @@ function Row({ item }: { item: ActivityItem }) {
   }
   if (item.kind === 'tool') {
     const label = toolLabel(item.call, item.result);
+    const isCommand = item.call.name === 'run_command';
     return (
-      <div
-        className={`inline-flex items-center gap-2 text-xs font-mono rounded-lg border px-2.5 py-1.5 ${
-          item.status === 'running'
-            ? 'border-forge/40 text-forge'
-            : item.result?.ok
-            ? 'border-emerald-500/30 text-emerald-400/90'
-            : 'border-red-500/30 text-red-400'
-        }`}
-      >
-        <span className={`w-1.5 h-1.5 rounded-full ${item.status === 'running' ? 'bg-forge animate-pulse' : item.result?.ok ? 'bg-emerald-400' : 'bg-red-400'}`}></span>
-        <span>{label}</span>
+      <div className={`xoder-tool-result max-w-[92%] rounded-lg border text-xs ${item.status === 'running' ? 'border-forge/30' : item.result?.ok ? 'border-edge' : 'border-red-500/30'}`}>
+        <details open={isCommand && item.status === 'running'}>
+          <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer list-none">
+            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.status === 'running' ? 'bg-forge animate-pulse' : item.result?.ok ? 'bg-emerald-400' : 'bg-red-400'}`}/>
+            <span className="font-mono flex-1 min-w-0 truncate">{label}</span>
+            <span className={item.status === 'running' ? 'text-forge' : item.result?.ok ? 'text-emerald-400' : 'text-red-400'}>
+              {item.status === 'running' ? 'Running' : item.result?.exitCode !== undefined ? `Exit ${item.result.exitCode}` : item.result?.ok ? 'Done' : 'Failed'}
+            </span>
+            <span className="text-dim">⌄</span>
+          </summary>
+          <div className="border-t border-edge/70 px-3 py-2 space-y-2">
+            {isCommand && <div className="font-mono text-dim break-all"><span className="text-forge">{item.call.args.shell || 'default shell'}&gt;</span> {item.call.args.command}</div>}
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[#08090d] p-3 font-mono text-[11px] leading-relaxed text-fog/90">{item.result?.output || (item.status === 'running' ? 'Waiting for command output…' : '(no output)')}</pre>
+            {item.result?.durationMs !== undefined && <div className="text-[10px] text-dim">{item.result.durationMs < 1000 ? `${item.result.durationMs} ms` : `${(item.result.durationMs / 1000).toFixed(2)} s`}</div>}
+          </div>
+        </details>
       </div>
     );
   }
