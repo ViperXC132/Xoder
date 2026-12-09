@@ -161,14 +161,14 @@ function useStored<T>(name: string, init: T) {
     }
   }, [name, v, hydrated]);
 
-  return [v, setV, hydrated] as const;
+  return [v, setV] as const;
 }
 
 export default function App() {
-  const [account, setAccount, accountHydrated] = useStored<Account>('xoder.account', { name: '', setupDone: false });
-  const [sessions, setSessions, sessionsHydrated] = useStored<Session[]>('xoder.sessions.v3', []);
-  const [settings, setSettings, settingsHydrated] = useStored<Settings>('xoder.settings.v3', DEFAULTS);
-  const [skills, setSkills, skillsHydrated] = useStored<Skill[]>('xoder.skills.v2', DEFAULT_SKILLS);
+  const [account, setAccount] = useStored<Account>('xoder.account', { name: '', setupDone: false });
+  const [sessions, setSessions] = useStored<Session[]>('xoder.sessions.v3', []);
+  const [settings, setSettings] = useStored<Settings>('xoder.settings.v3', DEFAULTS);
+  const [skills, setSkills] = useStored<Skill[]>('xoder.skills.v2', DEFAULT_SKILLS);
   const [quickInput, setQuickInput] = useState('');
   const [quickMessages, setQuickMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [quickBusy, setQuickBusy] = useState(false);
@@ -678,20 +678,6 @@ export default function App() {
           <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
         </div>
         <div className="flex-1 min-h-0 min-w-0 overflow-hidden"><Browser /></div>
-      </div>
-    );
-  }
-
-  const storageReady = accountHydrated && sessionsHydrated && settingsHydrated && skillsHydrated;
-  if (!storageReady) {
-    return (
-      <div className="xoder-loading-screen h-full w-full flex flex-col items-center justify-center bg-ink text-fog">
-        <div className="xoder-loading-mark w-14 h-14 rounded-2xl flex items-center justify-center mb-5">
-          <svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" /></svg>
-        </div>
-        <p className="text-sm font-semibold tracking-wide">Xoder</p>
-        <div className="mt-5 h-1 w-28 overflow-hidden rounded-full bg-edge"><div className="xoder-loading-progress h-full w-1/2 rounded-full" /></div>
-        <p className="mt-3 text-[11px] text-dim">Loading workspace…</p>
       </div>
     );
   }
