@@ -19,7 +19,7 @@ import {
   IconTerminal,
 } from './components/Icons';
 import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
-import { toolLabel, type ToolCall, type ToolResult } from './lib/tools';
+import { stopActiveCommands, toolLabel, type ToolCall, type ToolResult } from './lib/tools';
 
 type ReasoningLevel = 'Ultimate' | 'High' | 'Medium' | 'Balanced' | 'Low';
 
@@ -179,6 +179,15 @@ export default function App() {
   const [setupName, setSetupName] = useState('');
   const [setupKey, setSetupKey] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+
+  const stopCurrentRun = () => {
+    const controller = abortRef.current;
+    if (!controller) return;
+    setStopping(true);
+    controller.abort();
+    // Cancel the network request and terminate any active shell process tree.
+    void stopActiveCommands();
+  };
   const endRef = useRef<HTMLDivElement>(null);
   const quickEndRef = useRef<HTMLDivElement>(null);
   const isElectron = !!window.xoder?.isElectron;
@@ -710,10 +719,7 @@ export default function App() {
           {busy && (
             <button
               title="Stop current run"
-              onClick={() => {
-                setStopping(true);
-                abortRef.current?.abort();
-              }}
+              onClick={stopCurrentRun}
               disabled={stopping}
               className="w-10 h-10 rounded-xl flex items-center justify-center text-red-400 hover:bg-red-500/10 disabled:opacity-50"
             >
@@ -921,10 +927,7 @@ export default function App() {
                   {busy ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setStopping(true);
-                        abortRef.current?.abort();
-                      }}
+                      onClick={stopCurrentRun}
                       disabled={stopping}
                       className="px-5 min-h-[48px] rounded-xl border border-red-500/40 text-red-400 text-sm disabled:opacity-50"
                     >
