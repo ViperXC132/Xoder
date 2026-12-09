@@ -2,14 +2,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import TitleBar from './components/TitleBar';
-import FileExplorer from './components/FileExplorer';
 import Browser from './components/Browser';
 import Skills from './components/Skills';
 import SettingsPage from './components/SettingsPage';
 import Terminal from './components/Terminal';
 import {
   IconChat,
-  IconFiles,
   IconBrowser,
   IconSkills,
   IconSettings,
@@ -23,6 +21,8 @@ import {
 import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
 import { toolLabel, type ToolCall, type ToolResult } from './lib/tools';
 
+type ReasoningLevel = 'Ultimate' | 'High' | 'Medium' | 'Balanced' | 'Low';
+
 type Settings = {
   key: string;
   base: string;
@@ -30,6 +30,7 @@ type Settings = {
   autoApprove: boolean;
   maxToolRounds: number;
   shell: 'cmd' | 'pwsh';
+  reasoning?: ReasoningLevel;
 };
 
 type Account = { name: string; setupDone: boolean };
@@ -58,7 +59,7 @@ type ActivityItem =
   | { kind: 'user'; text: string }
   | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
 
-type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings' | 'terminal';
+type View = 'chat' | 'browser' | 'skills' | 'settings' | 'terminal';
 
 const DEFAULTS: Settings = {
   key: '',
@@ -67,6 +68,7 @@ const DEFAULTS: Settings = {
   autoApprove: true,
   maxToolRounds: 20,
   shell: 'cmd',
+  reasoning: 'Balanced',
 };
 
 const STARTERS = [
@@ -78,7 +80,6 @@ const STARTERS = [
 
 const NAV: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'chat', label: 'Chat', icon: <IconChat /> },
-  { id: 'files', label: 'Files', icon: <IconFiles /> },
   { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
   { id: 'skills', label: 'Skills', icon: <IconSkills /> },
   { id: 'settings', label: 'Settings', icon: <IconSettings /> },
@@ -168,14 +169,13 @@ export default function App() {
   const [mode, setMode] = useState<'build' | 'plan' | 'ask' | 'debug' | 'review' | 'explain'>('build');
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [reasoningMenuOpen, setReasoningMenuOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [view, setView] = useState<View>('chat');
   const [workspace, setWorkspace] = useState('');
-  const [openFile, setOpenFile] = useState<{ path: string; content: string } | null>(null);
-  const [fileRefresh, setFileRefresh] = useState(0);
   const [setupName, setSetupName] = useState('');
   const [setupKey, setSetupKey] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -185,6 +185,7 @@ export default function App() {
 
   const models = settings.models.split('\n').map((m) => m.trim()).filter(Boolean);
   const currentModel = models.includes(model) ? model : models[0] ?? '';
+  const reasoning = settings.reasoning ?? 'Balanced';
   const session = sessions.find((s) => s.id === activeId) ?? null;
   const activity = session?.activity ?? [];
   const slashMatch = input.match(/^\/([^\s]*)$/);
@@ -243,7 +244,6 @@ export default function App() {
     setActiveId(null);
     setSessionsOpen(false);
     setActivePanel(null);
-    setOpenFile(null);
     setView('chat');
   };
 
@@ -333,29 +333,6 @@ export default function App() {
     if (id === activeId) newSession();
   };
 
-  const newFolder = async () => {
-    if (!window.xoder) return;
-    let root = workspace;
-    if (!root) {
-      const picked = await window.xoder.selectFolder();
-      if (!picked.ok || !picked.path) return;
-      root = picked.path;
-      setWorkspace(root);
-    }
-    const name = prompt('Name this folder');
-    if (!name?.trim()) return;
-    const sep = root.includes('\\') ? '\\' : '/';
-    const full = root.replace(/[\\/]$/, '') + sep + name.trim();
-    const result = await window.xoder.createFolder(full);
-    if (!result.ok) {
-      alert(result.error || 'Could not create folder.');
-      return;
-    }
-    setFileRefresh((n) => n + 1);
-    setView('chat');
-    setActivePanel('files');
-  };
-
   const finishSetup = () => {
     const cleanName = setupName.trim();
     if (!/^[a-zA-Z0-9]{3,20}$/.test(cleanName)) {
@@ -388,7 +365,6 @@ export default function App() {
     setSkills(DEFAULT_SKILLS);
     setActiveId(null);
     setActivePanel(null);
-    setOpenFile(null);
     setView('chat');
     setSetupName('');
     setSetupKey('');
@@ -416,6 +392,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + settings.key },
         body: JSON.stringify({
           model: currentModel, stream: false,
+          reasoning: { effort: ({ Ultimate: 'xhigh', High: 'high', Medium: 'medium', Balanced: 'low', Low: 'minimal' } as const)[reasoning] },
           messages: [
             { role: 'system', content: 'You are Xoder Quick Assistant, a separate general-purpose chat companion. You have NO tools, filesystem access, browser access, terminal access, or ability to control the main agent. Answer everyday questions normally. If asked what the main agent is doing, use only this optional live activity context and be transparent if it is empty: ' + (liveActivity || 'No main task is currently running.') },
             ...next.map((m) => ({ role: m.role, content: m.content })),
@@ -537,7 +514,6 @@ export default function App() {
               : a
           ),
         }));
-        setFileRefresh((n) => n + 1);
       } else if (e.type === 'error') {
         patchSession(sid, (s) => ({
           ...s,
@@ -556,6 +532,7 @@ export default function App() {
           maxToolRounds: settings.maxToolRounds,
           shell: settings.shell,
           mode,
+          reasoning: ({ Ultimate: 'xhigh', High: 'high', Medium: 'medium', Balanced: 'low', Low: 'minimal' } as const)[reasoning],
         },
         userMessage: attachments.length ? [
           { type: 'text', text: q + skillHint + '\n\nAttached files are included below. Use their contents as context.' },
@@ -591,7 +568,6 @@ export default function App() {
       setBusy(false);
       setBusySessionId(null);
       setStopping(false);
-      setFileRefresh((n) => n + 1);
     }
   };
 
@@ -656,7 +632,28 @@ export default function App() {
   }
 
   return (
-    <div className="xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden">
+    <div className={`xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden ${isElectron ? 'electron-window' : ''}`}>
+              <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
+                <div className="min-w-0 flex items-center gap-2">
+                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
+                    <span className="text-[11px] text-dim">Session /</span>
+                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
+                    <span className="text-dim text-xs">⌄</span>
+                  </button>
+                  <span className="text-[10px] text-dim">{account.name}</span>
+                </div>
+                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
+                {busy && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
+                    <IconSpinner className="animate-spin" />
+                    {busySessionId && sessions.find((s) => s.id === busySessionId)
+                      ? `Working · ${sessions.find((s) => s.id === busySessionId)?.title}`
+                      : 'Working'}
+                  </span>
+                )}
+                <div className="flex-1" />
+                <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
+              </div>
       <div className="flex-1 flex min-h-0">
         {(session || activePanel !== null || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
@@ -727,14 +724,12 @@ export default function App() {
                     const full = root + (root.includes('\\\\') ? '\\\\' : '/') + name.trim();
                     const result = await window.xoder.createFile(full);
                     if (!result.ok) alert(result.error || 'Could not create file.');
-                    else { setFileRefresh((n) => n + 1); setView('chat'); setActivePanel('files'); }
+                    else { setView('chat'); setActivePanel(null); }
                   }],
-                  ['New folder', () => newFolder()],
                   ['Choose workspace', async () => {
                     const picked = await window.xoder?.selectFolder();
                     if (picked?.ok && picked.path) setWorkspace(picked.path);
                   }],
-                  ['Open Files', () => { setView('chat'); setActivePanel('files'); }],
                 ].map(([label, action]) => (
                   <button key={label as string} onClick={() => { setPlusOpen(false); void (action as () => void)(); }}
                     className="w-full text-left px-3 py-2.5 rounded-lg text-sm text-fog hover:bg-forge/10 hover:text-forge transition">{label as string}</button>
@@ -818,28 +813,6 @@ export default function App() {
         <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           {view === 'chat' && (
             <>
-              <div className="xoder-topbar h-[78px] shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
-                <div className="min-w-0 flex items-center gap-2">
-                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
-                    <span className="text-[11px] text-dim">Session /</span>
-                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
-                    <span className="text-dim text-xs">⌄</span>
-                  </button>
-                  <span className="text-[10px] text-dim">{account.name}</span>
-                </div>
-                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
-                {busy && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
-                    <IconSpinner className="animate-spin" />
-                    {busySessionId && sessions.find((s) => s.id === busySessionId)
-                      ? `Working · ${sessions.find((s) => s.id === busySessionId)?.title}`
-                      : 'Working'}
-                  </span>
-                )}
-                <div className="flex-1" />
-                <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
-              </div>
-
               <div className="xoder-chat-scroll flex-1 overflow-y-auto">
                 <div className="xoder-chat-content max-w-3xl mx-auto px-6 py-8 space-y-5">
                   {!session && (
@@ -887,6 +860,11 @@ export default function App() {
                           {modelMenuOpen && <div className="absolute bottom-full left-0 z-40 mb-2 max-h-64 w-72 overflow-y-auto rounded-xl border border-edge bg-[#15171c] p-1 shadow-2xl">{models.map((item) => <button key={item} type="button" onClick={() => { setModel(item); setModelMenuOpen(false); }} className={'block w-full rounded-lg px-3 py-2 text-left text-xs ' + (currentModel === item ? 'bg-[#292c34] text-white' : 'text-dim hover:bg-[#22252c] hover:text-white')}>{item}</button>)}</div>}
                         </div>
                       </>}
+                      <span className="text-[10px] text-dim uppercase tracking-wider ml-2">Reasoning</span>
+                      <div className="relative">
+                        <button type="button" aria-expanded={reasoningMenuOpen} onClick={() => { setReasoningMenuOpen((open) => !open); setModeMenuOpen(false); setModelMenuOpen(false); }} className="rounded-lg border border-edge bg-[#17191e] px-3 py-1.5 text-xs text-fog hover:bg-[#22252c]">{reasoning} <span className="ml-2 text-dim">⌄</span></button>
+                        {reasoningMenuOpen && <div className="absolute bottom-full left-0 z-40 mb-2 w-48 rounded-xl border border-edge bg-[#15171c] p-1 shadow-2xl">{(['Ultimate','High','Medium','Balanced','Low'] as const).map((level) => <button key={level} type="button" onClick={() => { setSettings((current) => ({ ...current, reasoning: level })); setReasoningMenuOpen(false); }} className={'block w-full rounded-lg px-3 py-2 text-left text-xs ' + (reasoning === level ? 'bg-[#292c34] text-white' : 'text-dim hover:bg-[#22252c] hover:text-white')}><span className="block">{level}</span><span className="block text-[10px] text-dim">{level === 'Ultimate' ? 'Maximum reasoning effort' : level === 'High' ? 'Deep reasoning' : level === 'Medium' ? 'More deliberate' : level === 'Balanced' ? 'Everyday balance' : 'Fastest responses'}</span></button>)}</div>}
+                      </div>
                     </div>
                   )}
                   <div className="relative">
@@ -922,7 +900,7 @@ export default function App() {
                     }}
                     className="xoder-main-input flex-1 bg-ink border border-edge rounded-2xl px-4 py-3.5 text-sm resize-none outline-none focus:border-forge"
                   />
-                  <label className="h-12 w-12 shrink-0 rounded-xl border border-edge flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 cursor-pointer" title="Attach files"><input type="file" multiple className="hidden" accept="image/*,.txt,.md,.json,.js,.jsx,.ts,.tsx,.css,.html,.xml,.yml,.yaml,.py,.cs,.java,.c,.cpp,.h,.hpp,.go,.rs,.sql,.sh,.bat,.ps1,.log,.csv" onChange={async (event) => { const files = Array.from(event.target.files || []); const loaded = await Promise.all(files.map(async (file) => { if (file.type.startsWith('image/')) return { name: file.name, type: file.type, content: '', image: await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); }) }; if (file.size > 2 * 1024 * 1024) return { name: file.name, type: file.type, content: '[File too large to inline; open it from the workspace instead.]' }; return { name: file.name, type: file.type || 'text/plain', content: await file.text() }; })); setPendingAttachments((items) => [...items, ...loaded]); event.target.value = ''; }} /><span className="text-xl leading-none">＋</span></label>
+                  <label className="h-12 w-12 shrink-0 rounded-xl border border-edge flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 cursor-pointer" title="Attach files"><input type="file" multiple className="hidden" accept="image/*,.txt,.md,.markdown,.json,.jsonc,.js,.jsx,.mjs,.cjs,.ts,.tsx,.css,.scss,.less,.html,.htm,.xml,.yml,.yaml,.py,.pyw,.cs,.java,.c,.cpp,.h,.hpp,.go,.rs,.sql,.sh,.bat,.cmd,.ps1,.log,.csv,.toml,.ini,.cfg,.env,.gitignore,.properties,.gradle,.kt,.swift,.rb,.php,.lua,.r,.ipynb,.pdf" onChange={async (event) => { const files = Array.from(event.target.files || []); const loaded = await Promise.all(files.map(async (file) => { if (file.type.startsWith('image/')) return { name: file.name, type: file.type, content: '', image: await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); }) }; if (file.size > 8 * 1024 * 1024) return { name: file.name, type: file.type || 'application/octet-stream', content: '[File exceeds the 8 MB inline attachment limit.]' }; if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) return { name: file.name, type: 'application/pdf', content: '[PDF attached by name. Text extraction is not available in this build; attach a text export for its contents.]' }; if (file.type.startsWith('text/') || /\\.(txt|md|markdown|jsonc?|js|jsx|mjs|cjs|ts|tsx|css|scss|less|html?|xml|ya?ml|pyw?|cs|java|c|cpp|h|hpp|go|rs|sql|sh|bat|cmd|ps1|log|csv|toml|ini|cfg|env|gitignore|properties|gradle|kt|swift|rb|php|lua|r|ipynb)$/i.test(file.name)) return { name: file.name, type: file.type || 'text/plain', content: await file.text() }; return { name: file.name, type: file.type || 'application/octet-stream', content: '[Binary file attached: ' + file.name + ' (' + file.size + ' bytes). This format is not text-readable by the agent.]' }; })); setPendingAttachments((items) => [...items, ...loaded]); event.target.value = ''; }} /><span className="text-xl leading-none">＋</span></label>
                   {busy ? (
                     <button
                       type="button"
@@ -958,12 +936,12 @@ export default function App() {
             className="xoder-adaptive-panel flex-col min-w-0"
             style={{
               display: activePanel ? 'flex' : 'none',
-              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'files' || activePanel === 'terminal' ? 'min(760px, 66vw)' : 'min(620px, 56vw)',
+              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'terminal' ? 'min(760px, 66vw)' : 'min(620px, 56vw)',
               maxWidth: '100%',
             }}
           >
             <div className="h-12 shrink-0 flex items-center justify-between px-4 border-b border-edge/60 bg-[#111217]">
-              <span className="text-sm font-semibold">{activePanel === 'files' ? 'Files' : activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
+              <span className="text-sm font-semibold">{activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
               <button type="button" onClick={() => setActivePanel(null)} aria-label="Close panel" title="Close panel" className="w-8 h-8 rounded-lg text-dim hover:text-fog hover:bg-edge/60">×</button>
             </div>
             <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
@@ -975,28 +953,6 @@ export default function App() {
               </div>
               <div className="h-full min-h-0" style={{ display: activePanel === 'browser' ? 'flex' : 'none' }}>
                 <Browser />
-              </div>
-              <div className="h-full flex min-h-0" style={{ display: activePanel === 'files' ? 'flex' : 'none' }}>
-                <div className="w-64 shrink-0 border-r border-edge/40 min-h-0">
-                  <FileExplorer
-                    key={fileRefresh}
-                    rootPath={workspace}
-                    onPathChange={setWorkspace}
-                    onOpenFile={(path, content) => setOpenFile({ path, content })}
-                  />
-                </div>
-                <div className="flex-1 flex flex-col min-w-0 min-h-0">
-                  {openFile ? (
-                    <>
-                      <div className="flex items-center gap-2 px-3 py-2 border-b border-edge/40 text-xs">
-                        <span className="font-mono text-dim truncate flex-1">{openFile.path}</span>
-                        <button className="text-forge font-semibold" onClick={async () => { await window.xoder?.writeFile(openFile.path, openFile.content); setFileRefresh((n) => n + 1); }}>Save</button>
-                        <button className="text-dim" onClick={() => setOpenFile(null)}>Close</button>
-                      </div>
-                      <textarea className="flex-1 min-h-0 bg-[#08080c] p-4 font-mono text-sm resize-none outline-none" value={openFile.content} onChange={(e) => setOpenFile({ ...openFile, content: e.target.value })} />
-                    </>
-                  ) : <div className="flex-1 flex items-center justify-center text-dim text-sm">Open a file from the tree</div>}
-                </div>
               </div>
               <div className="h-full min-h-0" style={{ display: activePanel === 'terminal' ? 'block' : 'none' }}>
                 <Terminal cwd={workspace} onCwdChange={setWorkspace} />

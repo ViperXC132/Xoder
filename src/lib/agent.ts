@@ -24,6 +24,7 @@ export interface AgentSettings {
   maxToolRounds: number;
   shell?: 'cmd' | 'pwsh';
   mode?: 'build' | 'plan' | 'ask' | 'debug' | 'review' | 'explain';
+  reasoning?: 'xhigh' | 'high' | 'medium' | 'low' | 'minimal';
 }
 
 async function chatCompletion(
@@ -38,6 +39,7 @@ async function chatCompletion(
     messages,
     stream: false,
     temperature: 0.3,
+    ...(s.reasoning ? { reasoning: { effort: s.reasoning } } : {}),
   };
   if (useTools) {
     body.tools = TOOL_DEFINITIONS.filter((tool) => allowedToolNames.includes(tool.function.name));
@@ -88,6 +90,7 @@ export async function streamText(
       messages,
       stream: true,
       temperature: 0.4,
+      ...(s.reasoning ? { reasoning: { effort: s.reasoning } } : {}),
     }),
   });
   if (!res.ok || !res.body) throw new Error(`API ${res.status}`);
