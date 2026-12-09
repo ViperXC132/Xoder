@@ -358,3 +358,20 @@ body {
 .xoder-quick-panel > div:first-child { background: rgba(255,255,255,.018); border-color: var(--xoder-line); }
 .xoder-quick-panel form { background: rgba(8,9,15,.32); }
 .xoder-quick-panel textarea { border-radius: 10px; }
+
+.xoder-session {
+  margin: 3px 0;
+  padding: 2px;
+  border-radius: 13px;
+  border-color: transparent;
+}
+.xoder-session:hover { background: rgba(255,255,255,.035); }
+.xoder-session.bg-forge\/\[.08\] {
+  background: linear-gradient(110deg, rgba(244,174,83,.105), rgba(244,174,83,.025));
+  border-color: rgba(244,174,83,.15);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+.xoder-workspace-footer {
+  background: linear-gradient(145deg, rgba(24,26,37,.8), rgba(14,15,23,.8));
+  border-color: rgba(174,181,210,.1);
+}
