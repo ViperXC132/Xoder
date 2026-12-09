@@ -1052,6 +1052,15 @@ function Row({ item, onSelect }: { item: ActivityItem; onSelect: (value: string)
           <div className="border-t border-edge/70 px-3 py-2 space-y-2">
             {isCommand && <div className="font-mono text-dim break-all"><span className="text-forge">{item.call.args.shell || 'default shell'}&gt;</span> {item.call.args.command}</div>}
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-[#08090d] p-3 font-mono text-[11px] leading-relaxed text-fog/90">{item.result?.output || (item.status === 'running' ? 'Waiting for command output…' : '(no output)')}</pre>
+            {item.result?.filePath && item.result.fileContent !== undefined && (
+              <div className="overflow-hidden rounded-lg border border-forge/20 bg-[#08090d]">
+                <div className="flex items-center gap-2 border-b border-edge/70 px-3 py-2 text-[11px] font-mono text-forge">
+                  <span>▣</span><span className="truncate">{item.result.filePath}</span>
+                  <span className="ml-auto text-dim">FILE CONTENT</span>
+                </div>
+                <pre className="max-h-[480px] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] leading-relaxed text-fog/90"><code>{item.result.fileContent}</code></pre>
+              </div>
+            )}
             {item.result?.durationMs !== undefined && <div className="text-[10px] text-dim">{item.result.durationMs < 1000 ? `${item.result.durationMs} ms` : `${(item.result.durationMs / 1000).toFixed(2)} s`}</div>}
           </div>
         </details>
