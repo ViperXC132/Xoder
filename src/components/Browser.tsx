@@ -95,7 +95,7 @@ export default function Browser() {
     if (!active) return;
     const next = normalizeUrl(raw);
     setAddress(next);
-    patchTab(active.id, { url: next, title: 'Loading…' });
+    patchTab(active.id, { title: 'Loading…' });
     const webview = refs.current.get(active.id);
     if (webview?.loadURL) webview.loadURL(next);
     else {
