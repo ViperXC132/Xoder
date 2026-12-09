@@ -3,14 +3,12 @@ import { motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import TitleBar from './components/TitleBar';
 import Browser from './components/Browser';
-import FileExplorer from './components/FileExplorer';
 import Skills from './components/Skills';
 import SettingsPage from './components/SettingsPage';
 import Terminal from './components/Terminal';
 import {
   IconChat,
   IconBrowser,
-  IconFiles,
   IconSkills,
   IconSettings,
   IconPlus,
@@ -61,7 +59,7 @@ type ActivityItem =
   | { kind: 'user'; text: string }
   | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
 
-type View = 'chat' | 'files' | 'browser' | 'skills' | 'settings' | 'terminal';
+type View = 'chat' | 'browser' | 'skills' | 'settings' | 'terminal';
 
 const DEFAULTS: Settings = {
   key: '',
@@ -102,7 +100,6 @@ const STARTERS = [
 
 const NAV: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'chat', label: 'Chat', icon: <IconChat /> },
-  { id: 'files', label: 'Files', icon: <IconFiles /> },
   { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
   { id: 'skills', label: 'Skills', icon: <IconSkills /> },
   { id: 'settings', label: 'Settings', icon: <IconSettings /> },
@@ -198,6 +195,7 @@ export default function App() {
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [view, setView] = useState<View>('chat');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [workspace, setWorkspace] = useState('');
   const [setupName, setSetupName] = useState('');
   const [setupKey, setSetupKey] = useState('');
@@ -749,28 +747,21 @@ export default function App() {
   return (
     <div className={`xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden ${isElectron ? 'electron-window' : ''}`}>
               <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
-                <div className="min-w-0 flex items-center gap-2">
-                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
-                    <span className="text-[11px] text-dim">Session /</span>
-                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
-                    <span className="text-dim text-xs">⌄</span>
-                  </button>
-                  <span className="text-[10px] text-dim">{account.name}</span>
-                </div>
-                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
-                {busy && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
-                    <IconSpinner className="animate-spin" />
-                    {busySessionId && sessions.find((s) => s.id === busySessionId)
-                      ? `Working · ${sessions.find((s) => s.id === busySessionId)?.title}`
-                      : 'Working'}
-                  </span>
-                )}
-                <div className="flex-1" />
-                <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
-              </div>
+        <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          <button type="button" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} aria-expanded={sidebarOpen} title={sidebarOpen ? 'Close sidebar' : 'Open sidebar'} className="w-9 h-9 rounded-lg border border-edge/70 text-dim hover:text-fog hover:bg-edge/50 flex items-center justify-center">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" />{sidebarOpen ? <path d="M9 4v16M15 9l-3 3 3 3" /> : <path d="M9 9l3 3-3 3M15 4v16" />}</svg>
+          </button>
+          <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" aria-expanded={quickOpen}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>
+            Quick assistant
+          </button>
+        </div>
+        {busy && <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge"><IconSpinner className="animate-spin" />{'Working'}</span>}
+        <div className="flex-1" />
+        <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
+      </div>
       <div className="flex-1 flex min-h-0">
-        <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
+        {sidebarOpen && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
               <path d="M6 4l6 8-6 8h3.2L12 14.5 14.8 20H18l-6-8 6-8h-3.2L12 9.5 9.2 4H6z" />
@@ -867,11 +858,11 @@ export default function App() {
           >
             {account.name.slice(0, 1).toUpperCase()}
           </div>
-        </nav>
+        </nav>}
 
         {view === 'chat' && sessionsOpen && (
           <>
-          <aside style={{ width: 320, position: 'absolute', top: 78, bottom: 0, left: session ? 68 : 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
+          <aside style={{ width: 320, position: 'absolute', top: 78, bottom: 0, left: sidebarOpen ? 68 : 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
             <div className="xoder-conversations-head p-4 border-b border-edge/40 space-y-3">
               <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Sessions</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.filter((s) => !!s.archived === showArchived).length}</span></div>
               <button type="button" onClick={() => setShowArchived((value) => !value)} className="text-left text-[11px] text-dim hover:text-forge">{showArchived ? '← Back to recent sessions' : 'View archived sessions →'}</button>
@@ -1049,18 +1040,15 @@ export default function App() {
             className="xoder-adaptive-panel flex-col min-w-0"
             style={{
               display: activePanel ? 'flex' : 'none',
-              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'terminal' ? 'min(760px, 66vw)' : activePanel === 'files' ? 'min(620px, 56vw)' : 'min(620px, 56vw)',
+              width: activePanel === 'browser' ? 'min(720px, 64vw)' : activePanel === 'terminal' ? 'min(760px, 66vw)' : 'min(620px, 56vw)',
               maxWidth: '100%',
             }}
           >
             <div className="h-12 shrink-0 flex items-center justify-between px-4 border-b border-edge/60 bg-[#111217]">
-              <span className="text-sm font-semibold">{activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'files' ? 'Files' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
+              <span className="text-sm font-semibold">{activePanel === 'browser' ? 'Browser' : activePanel === 'terminal' ? 'Terminal' : activePanel === 'skills' ? 'Skills' : 'Settings'}</span>
               <button type="button" onClick={() => setActivePanel(null)} aria-label="Close panel" title="Close panel" className="w-8 h-8 rounded-lg text-dim hover:text-fog hover:bg-edge/60">×</button>
             </div>
             <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
-              <div className="h-full min-h-0" style={{ display: activePanel === 'files' ? 'block' : 'none' }}>
-                <FileExplorer rootPath={workspace} onPathChange={setWorkspace} />
-              </div>
               <div className="h-full" style={{ display: activePanel === 'settings' ? 'block' : 'none' }}>
                 <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
               </div>
