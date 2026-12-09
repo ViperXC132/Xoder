@@ -633,6 +633,27 @@ export default function App() {
 
   return (
     <div className={`xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden ${isElectron ? 'electron-window' : ''}`}>
+              <div className="xoder-topbar h-14 shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
+                <div className="min-w-0 flex items-center gap-2">
+                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
+                    <span className="text-[11px] text-dim">Session /</span>
+                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
+                    <span className="text-dim text-xs">⌄</span>
+                  </button>
+                  <span className="text-[10px] text-dim">{account.name}</span>
+                </div>
+                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
+                {busy && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
+                    <IconSpinner className="animate-spin" />
+                    {busySessionId && sessions.find((s) => s.id === busySessionId)
+                      ? `Working · ${sessions.find((s) => s.id === busySessionId)?.title}`
+                      : 'Working'}
+                  </span>
+                )}
+                <div className="flex-1" />
+                <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
+              </div>
       <div className="flex-1 flex min-h-0">
         {(session || activePanel !== null || view !== 'chat') && <nav className="xoder-rail w-[68px] shrink-0 border-r border-edge/40 flex flex-col items-center py-3 gap-1 bg-[#09090e]">
           <div className="xoder-brand-mark w-9 h-9 rounded-xl bg-forge flex items-center justify-center text-ink mb-4">
@@ -792,28 +813,6 @@ export default function App() {
         <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           {view === 'chat' && (
             <>
-              <div className="xoder-topbar h-[78px] shrink-0 border-b border-edge/40 flex items-center gap-3 px-5 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
-                <div className="min-w-0 flex items-center gap-2">
-                  <button type="button" onClick={() => setSessionsOpen((open) => !open)} aria-expanded={sessionsOpen} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-edge/50 transition" title="Open sessions">
-                    <span className="text-[11px] text-dim">Session /</span>
-                    <span className="max-w-[260px] truncate text-sm font-semibold text-fog">{session?.title || 'New session'}</span>
-                    <span className="text-dim text-xs">⌄</span>
-                  </button>
-                  <span className="text-[10px] text-dim">{account.name}</span>
-                </div>
-                <button onClick={() => setQuickOpen((v) => !v)} className="xoder-quick-toggle inline-flex items-center gap-2 rounded-xl border border-edge px-3 py-2 text-xs text-dim hover:text-fog transition" title="Open Quick Assistant" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 3a7 7 0 00-4 12.7V19h8v-3.3A7 7 0 0012 3z"/><path d="M9 22h6m-3-19v2m-7 5H3m18 0h-2"/></svg>Quick assistant</button>
-                {busy && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-forge/30 bg-forge/10 px-2.5 py-1 text-[11px] text-forge">
-                    <IconSpinner className="animate-spin" />
-                    {busySessionId && sessions.find((s) => s.id === busySessionId)
-                      ? `Working · ${sessions.find((s) => s.id === busySessionId)?.title}`
-                      : 'Working'}
-                  </span>
-                )}
-                <div className="flex-1" />
-                <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
-              </div>
-
               <div className="xoder-chat-scroll flex-1 overflow-y-auto">
                 <div className="xoder-chat-content max-w-3xl mx-auto px-6 py-8 space-y-5">
                   {!session && (
@@ -901,7 +900,7 @@ export default function App() {
                     }}
                     className="xoder-main-input flex-1 bg-ink border border-edge rounded-2xl px-4 py-3.5 text-sm resize-none outline-none focus:border-forge"
                   />
-                  <label className="h-12 w-12 shrink-0 rounded-xl border border-edge flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 cursor-pointer" title="Attach files"><input type="file" multiple className="hidden" accept="image/*,.txt,.md,.json,.js,.jsx,.ts,.tsx,.css,.html,.xml,.yml,.yaml,.py,.cs,.java,.c,.cpp,.h,.hpp,.go,.rs,.sql,.sh,.bat,.ps1,.log,.csv" onChange={async (event) => { const files = Array.from(event.target.files || []); const loaded = await Promise.all(files.map(async (file) => { if (file.type.startsWith('image/')) return { name: file.name, type: file.type, content: '', image: await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); }) }; if (file.size > 2 * 1024 * 1024) return { name: file.name, type: file.type, content: '[File too large to inline; open it from the workspace instead.]' }; return { name: file.name, type: file.type || 'text/plain', content: await file.text() }; })); setPendingAttachments((items) => [...items, ...loaded]); event.target.value = ''; }} /><span className="text-xl leading-none">＋</span></label>
+                  <label className="h-12 w-12 shrink-0 rounded-xl border border-edge flex items-center justify-center text-dim hover:text-fog hover:bg-edge/50 cursor-pointer" title="Attach files"><input type="file" multiple className="hidden" accept="image/*,.txt,.md,.markdown,.json,.jsonc,.js,.jsx,.mjs,.cjs,.ts,.tsx,.css,.scss,.less,.html,.htm,.xml,.yml,.yaml,.py,.pyw,.cs,.java,.c,.cpp,.h,.hpp,.go,.rs,.sql,.sh,.bat,.cmd,.ps1,.log,.csv,.toml,.ini,.cfg,.env,.gitignore,.properties,.gradle,.kt,.swift,.rb,.php,.lua,.r,.ipynb,.pdf" onChange={async (event) => { const files = Array.from(event.target.files || []); const loaded = await Promise.all(files.map(async (file) => { if (file.type.startsWith('image/')) return { name: file.name, type: file.type, content: '', image: await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); }) }; if (file.size > 8 * 1024 * 1024) return { name: file.name, type: file.type || 'application/octet-stream', content: '[File exceeds the 8 MB inline attachment limit.]' }; if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) return { name: file.name, type: 'application/pdf', content: '[PDF attached by name. Text extraction is not available in this build; attach a text export for its contents.]' }; if (file.type.startsWith('text/') || /\\.(txt|md|markdown|jsonc?|js|jsx|mjs|cjs|ts|tsx|css|scss|less|html?|xml|ya?ml|pyw?|cs|java|c|cpp|h|hpp|go|rs|sql|sh|bat|cmd|ps1|log|csv|toml|ini|cfg|env|gitignore|properties|gradle|kt|swift|rb|php|lua|r|ipynb)$/i.test(file.name)) return { name: file.name, type: file.type || 'text/plain', content: await file.text() }; return { name: file.name, type: file.type || 'application/octet-stream', content: '[Binary file attached: ' + file.name + ' (' + file.size + ' bytes). This format is not text-readable by the agent.]' }; })); setPendingAttachments((items) => [...items, ...loaded]); event.target.value = ''; }} /><span className="text-xl leading-none">＋</span></label>
                   {busy ? (
                     <button
                       type="button"
