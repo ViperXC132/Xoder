@@ -7,6 +7,18 @@ const runningCommands = new Map();
 
 let mainWindow = null;
 
+// Keep one application instance and let Chromium's built-in background throttling
+// reduce idle CPU use. Renderer/GPU processes are managed by Electron itself.
+const hasSingleInstance = app.requestSingleInstanceLock();
+if (!hasSingleInstance) app.quit();
+app.setAppUserModelId('com.xoder.app');
+app.on('second-instance', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
+
 function iconPath() {
   const candidates = [
     path.join(__dirname, '../build/icon.ico'),
@@ -34,7 +46,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       webviewTag: true,
     },
   };
@@ -55,6 +67,8 @@ function createWindow() {
 
   // Route links opened by embedded pages into Xoder's own tab strip.
   mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
+    // Background tabs should yield CPU while another tab is active.
+    guest.setBackgroundThrottling(true);
     guest.setWindowOpenHandler(({ url }) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('browser:new-tab', url);
@@ -275,6 +289,6 @@ ipcMain.handle('app:getPath', async (_e, name) => {
   }
 });
 
-app.whenReady().then(createWindow);
+if (hasSingleInstance) app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
