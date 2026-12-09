@@ -8,6 +8,7 @@ const runningCommands = new Map();
 const terminalProcesses = new Map();
 
 let mainWindow = null;
+let browserWindow = null;
 
 let database = null;
 
@@ -142,6 +143,75 @@ function iconPath() {
   return undefined;
 }
 
+function createBrowserWindow() {
+  if (browserWindow && !browserWindow.isDestroyed()) {
+    if (browserWindow.isMinimized()) browserWindow.restore();
+    browserWindow.show();
+    browserWindow.focus();
+    return browserWindow;
+  }
+
+  const options = {
+    width: 1280,
+    height: 820,
+    minWidth: 760,
+    minHeight: 520,
+    backgroundColor: '#0d0d14',
+    frame: false,
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
+    show: false,
+    icon: iconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: true,
+    },
+  };
+  if (!options.icon) delete options.icon;
+  browserWindow = new BrowserWindow(options);
+  browserWindow.setFullScreenable(false);
+  browserWindow.setMenuBarVisibility(false);
+
+  browserWindow.once('ready-to-show', () => {
+    if (browserWindow && !browserWindow.isDestroyed()) {
+      browserWindow.show();
+      browserWindow.focus();
+    }
+  });
+  browserWindow.on('closed', () => { browserWindow = null; });
+  browserWindow.on('maximize', () => {
+    if (browserWindow && !browserWindow.isDestroyed()) browserWindow.webContents.send('window-state', { maximized: true });
+  });
+  browserWindow.on('unmaximize', () => {
+    if (browserWindow && !browserWindow.isDestroyed()) browserWindow.webContents.send('window-state', { maximized: false });
+  });
+  browserWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  browserWindow.webContents.on('did-attach-webview', (_event, guest) => {
+    guest.setBackgroundThrottling(true);
+    guest.setWindowOpenHandler(({ url }) => {
+      if (browserWindow && !browserWindow.isDestroyed()) browserWindow.webContents.send('browser:new-tab', url);
+      return { action: 'deny' };
+    });
+  });
+  browserWindow.loadFile(path.join(__dirname, '../dist/index.html'), { query: { window: 'browser' } });
+  return browserWindow;
+}
+
+ipcMain.handle('browser:open-window', () => {
+  try {
+    createBrowserWindow();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 function createWindow() {
   const winOpts = {
     width: 1440,
@@ -201,13 +271,18 @@ function createWindow() {
   });
 }
 
-ipcMain.handle('window:minimize', () => mainWindow?.minimize());
-ipcMain.handle('window:maximize', () => {
-  if (mainWindow?.isMaximized()) mainWindow.unmaximize();
-  else mainWindow?.maximize();
+function windowFromEvent(event) {
+  return BrowserWindow.fromWebContents(event.sender) || mainWindow;
+}
+
+ipcMain.handle('window:minimize', (event) => windowFromEvent(event)?.minimize());
+ipcMain.handle('window:maximize', (event) => {
+  const win = windowFromEvent(event);
+  if (win?.isMaximized()) win.unmaximize();
+  else win?.maximize();
 });
-ipcMain.handle('window:close', () => mainWindow?.close());
-ipcMain.handle('window:isMaximized', () => mainWindow?.isMaximized() ?? false);
+ipcMain.handle('window:close', (event) => windowFromEvent(event)?.close());
+ipcMain.handle('window:isMaximized', (event) => windowFromEvent(event)?.isMaximized() ?? false);
 
 ipcMain.handle('fs:listDir', async (_e, dirPath) => {
   try {

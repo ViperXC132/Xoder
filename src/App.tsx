@@ -182,6 +182,7 @@ export default function App() {
   const endRef = useRef<HTMLDivElement>(null);
   const quickEndRef = useRef<HTMLDivElement>(null);
   const isElectron = !!window.xoder?.isElectron;
+  const isBrowserWindow = new URLSearchParams(window.location.search).get('window') === 'browser';
 
   const models = settings.models.split('\n').map((m) => m.trim()).filter(Boolean);
   const currentModel = models.includes(model) ? model : models[0] ?? '';
@@ -196,7 +197,7 @@ export default function App() {
 
   useEffect(() => {
     const api = window.xoder;
-    if (isElectron && api && !workspace) {
+    if (isElectron && !isBrowserWindow && api && !workspace) {
       api.getPath('documents').then(async (res) => {
         if (res.ok && res.path) {
           const separator = api.platform === 'win32' ? '\\' : '/';
@@ -571,6 +572,18 @@ export default function App() {
     }
   };
 
+  if (isBrowserWindow) {
+    return (
+      <div className="h-full w-full flex flex-col overflow-hidden bg-ink text-fog">
+        <div className="h-12 shrink-0 flex items-center border-b border-edge/60 bg-[#0c0c12]" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
+          <div className="flex-1 px-4 text-xs font-medium text-dim">Xoder Browser</div>
+          <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
+        </div>
+        <div className="flex-1 min-h-0 min-w-0 overflow-hidden"><Browser /></div>
+      </div>
+    );
+  }
+
   if (!account.setupDone) {
     return (
       <div className="h-full flex flex-col bg-ink text-fog">
@@ -669,7 +682,11 @@ export default function App() {
               onClick={() => {
                 setSessionsOpen(false);
                 setQuickOpen(false);
-                if (n.id === 'chat') {
+                if (n.id === 'browser' && isElectron && window.xoder?.openBrowserWindow) {
+                  void window.xoder.openBrowserWindow();
+                  setView('chat');
+                  setActivePanel(null);
+                } else if (n.id === 'chat') {
                   setView('chat');
                   setActivePanel(null);
                 } else {

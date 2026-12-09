@@ -31,6 +31,7 @@ interface XoderAPI {
   writeTerminal: (terminalId: string, data: string) => Promise<{ ok: boolean; error?: string }>;
   closeTerminal: (terminalId: string) => Promise<{ ok: boolean }>;
   onTerminalOutput: (cb: (event: { terminalId: string; stream: 'stdout' | 'stderr' | 'system'; text: string; closed?: boolean }) => void) => () => void;
+  openBrowserWindow: () => Promise<{ ok: boolean; error?: string }>;
   onBrowserNewTab: (cb: (url: string) => void) => () => void;
   getPath: (name: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
 
