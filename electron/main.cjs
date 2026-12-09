@@ -183,28 +183,52 @@ ipcMain.handle('fs:selectFile', async () => {
 ipcMain.handle('shell:exec', (_e, command, cwd, shellType = 'cmd', requestId) => {
   return new Promise((resolve) => {
     const isWin = process.platform === 'win32';
-    const shellPath = isWin
-      ? (shellType === 'pwsh' || shellType === 'powershell' ? 'powershell.exe' : 'cmd.exe')
-      : '/bin/bash';
-    const child = spawn(command, [], {
-      cwd: cwd || process.cwd(),
-      shell: shellPath,
-      windowsHide: true,
-      detached: !isWin,
-    });
+    const options = { cwd: cwd || process.cwd(), windowsHide: true, detached: !isWin };
+    const launch = (useWindowsPowerShell = false) => {
+      if (isWin && (shellType === 'pwsh' || shellType === 'powershell')) {
+        return spawn(useWindowsPowerShell ? 'powershell.exe' : 'pwsh.exe',
+          ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', String(command)], options);
+      }
+      if (isWin) return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', String(command)], options);
+      return spawn('/bin/bash', ['-lc', String(command)], options);
+    };
+
+    let child = launch(false);
     if (requestId) runningCommands.set(requestId, child);
     let stdout = '';
     let stderr = '';
-    child.stdout?.on('data', (chunk) => { stdout += chunk.toString(); });
-    child.stderr?.on('data', (chunk) => { stderr += chunk.toString(); });
-    child.on('error', (err) => {
+    const maxOutput = 1024 * 1024;
+    const append = (current, chunk) => (current + chunk.toString()).slice(-maxOutput);
+    const sendOutput = (stream, chunk) => {
+      const text = chunk.toString();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('shell:output', { requestId, stream, text });
+      }
+      if (stream === 'stdout') stdout = append(stdout, chunk);
+      else stderr = append(stderr, chunk);
+    };
+    child.stdout?.on('data', (chunk) => sendOutput('stdout', chunk));
+    child.stderr?.on('data', (chunk) => sendOutput('stderr', chunk));
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
       if (requestId) runningCommands.delete(requestId);
-      resolve({ ok: false, stdout, stderr: stderr || err.message, code: 1 });
+      resolve({ ...result, stdout, stderr });
+    };
+    child.once('error', (err) => {
+      if (!settled && isWin && (shellType === 'pwsh' || shellType === 'powershell') && err.code === 'ENOENT') {
+        child = launch(true);
+        if (requestId) runningCommands.set(requestId, child);
+        child.stdout?.on('data', (chunk) => sendOutput('stdout', chunk));
+        child.stderr?.on('data', (chunk) => sendOutput('stderr', chunk));
+        child.once('error', (fallbackError) => finish({ ok: false, code: 1, stderr: stderr || fallbackError.message }));
+        child.once('close', (code) => finish({ ok: code === 0, code: code ?? 1 }));
+        return;
+      }
+      finish({ ok: false, code: 1, stderr: stderr || err.message });
     });
-    child.on('close', (code) => {
-      if (requestId) runningCommands.delete(requestId);
-      resolve({ ok: code === 0, stdout, stderr, code: code ?? 1 });
-    });
+    child.once('close', (code) => finish({ ok: code === 0, code: code ?? 1 }));
   });
 });
 
