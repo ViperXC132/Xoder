@@ -450,7 +450,7 @@ export default function App() {
 
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
-        const choice = e.text.match(/<xoder-options>\\s*(\\{[\\s\\S]*?\\})\\s*<\\/xoder-options>/i);
+        const choice = e.text.match(/<xoder-options>\s*(\{[\s\S]*?\})\s*<\/xoder-options>/i);
         let parsed: { question?: string; options?: (string | { label?: string; description?: string; value?: string })[] } | null = null;
         if (choice) {
           try { parsed = JSON.parse(choice[1]); } catch { parsed = null; }
