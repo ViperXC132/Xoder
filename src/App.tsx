@@ -627,9 +627,9 @@ export default function App() {
           </div>
         </nav>}
 
-        {view === 'chat' && (session || sessionsOpen) && (
+        {view === 'chat' && sessionsOpen && (
           <>
-          <aside style={{ width: conversationWidth }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12]">
+          <aside style={{ width: 320, position: 'absolute', top: 50, bottom: 0, left: session ? 68 : 0, zIndex: 40 }} className="xoder-conversations shrink-0 border-r border-edge/50 flex flex-col bg-[#0b0b12] shadow-2xl">
             <div className="xoder-conversations-head p-4 border-b border-edge/40 space-y-3">
               <div className="flex items-center justify-between"><div><p className="text-[10px] uppercase tracking-[.2em] text-forge font-semibold">Workspace</p><h2 className="text-sm font-semibold mt-1">Conversations</h2></div><span className="text-[10px] rounded-full bg-edge px-2 py-1 text-dim">{sessions.length}</span></div>
               <button onClick={newSession} className="xoder-new-session w-full py-3 rounded-xl bg-forge text-ink text-sm font-semibold hover:brightness-110 shadow-lg shadow-forge/10"><span className="text-lg leading-none mr-2">＋</span>New session</button>
@@ -678,7 +678,7 @@ export default function App() {
               ))}
             </div>
           </aside>
-          <div onMouseDown={() => setResizingConversations(true)} title="Drag to resize conversations" className="w-1 shrink-0 cursor-col-resize hover:bg-forge/50 active:bg-forge/70 transition-colors" />
+          <div className="hidden" aria-hidden="true" />
           </>
         )}
 
