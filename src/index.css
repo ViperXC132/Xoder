@@ -144,3 +144,181 @@ button:not(:disabled):active { transform: scale(.975); }
 input, textarea, select { transition: border-color .18s ease, box-shadow .18s ease, background .18s ease; }
 input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px rgba(244,174,83,.08); }
 ::selection { background: rgba(244,174,83,.3); color: white; }
+
+
+/* Xoder 4.0 — premium workspace visual system */
+:root {
+  --xoder-bg: #090a10;
+  --xoder-panel: #10111a;
+  --xoder-panel-raised: #151722;
+  --xoder-line: rgba(174, 181, 210, .105);
+  --xoder-glow: rgba(244, 174, 83, .16);
+}
+body {
+  background:
+    radial-gradient(ellipse at 52% -18%, rgba(121, 91, 58, .13), transparent 42%),
+    var(--xoder-bg);
+}
+.xoder-shell {
+  background:
+    radial-gradient(ellipse at 70% -22%, rgba(236, 164, 83, .075), transparent 38%),
+    linear-gradient(145deg, #0b0c13 0%, #090a10 55%, #0c0d14 100%);
+}
+.xoder-rail {
+  background: rgba(8, 9, 15, .88);
+  border-color: var(--xoder-line);
+  backdrop-filter: blur(24px);
+  padding-top: 16px;
+}
+.xoder-brand-mark {
+  box-shadow: 0 6px 24px rgba(244,174,83,.25), inset 0 1px 0 rgba(255,255,255,.28);
+  transition: transform .3s ease, box-shadow .3s ease;
+}
+.xoder-brand-mark:hover { transform: rotate(-8deg) scale(1.06); box-shadow: 0 8px 30px rgba(244,174,83,.38); }
+.xoder-rail-button {
+  position: relative;
+  color: #85889a;
+  border: 1px solid transparent;
+}
+.xoder-rail-button:hover {
+  color: #f4f1eb;
+  background: rgba(255,255,255,.055);
+  border-color: rgba(255,255,255,.055);
+  transform: translateY(-1px);
+}
+.xoder-rail-button.bg-forge\/20 {
+  background: linear-gradient(145deg, rgba(244,174,83,.18), rgba(244,174,83,.07));
+  border-color: rgba(244,174,83,.18);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055), 0 6px 20px rgba(244,174,83,.055);
+}
+.xoder-conversations {
+  background: linear-gradient(180deg, rgba(17,18,27,.96), rgba(12,13,20,.96));
+  border-color: var(--xoder-line);
+}
+.xoder-conversations-head { border-color: var(--xoder-line); }
+.xoder-new-session {
+  background: linear-gradient(110deg, #f4ae53, #f6c17d);
+  box-shadow: 0 8px 24px rgba(244,174,83,.12), inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+.xoder-new-session:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(244,174,83,.2); }
+.xoder-session { margin: 3px 0; padding: 2px; border-radius: 13px; }
+.xoder-session:hover { background: rgba(255,255,255,.035); }
+.xoder-session.bg-forge\/\[.08\] {
+  background: linear-gradient(110deg, rgba(244,174,83,.105), rgba(244,174,83,.025));
+  box-shadow: inset 0 0 0 1px rgba(244,174,83,.1);
+}
+.xoder-topbar {
+  background: rgba(13,14,22,.82);
+  border-color: var(--xoder-line);
+  backdrop-filter: blur(22px);
+}
+.xoder-quick-toggle {
+  background: rgba(255,255,255,.025);
+  border-color: var(--xoder-line);
+}
+.xoder-quick-toggle:hover { background: rgba(244,174,83,.08); border-color: rgba(244,174,83,.25); color: #f4ae53; }
+.xoder-chat-scroll {
+  background-image: radial-gradient(rgba(255,255,255,.026) .7px, transparent .7px);
+  background-size: 22px 22px;
+}
+.xoder-chat-content { min-height: 100%; }
+.xoder-hero { position: relative; max-width: 760px; margin: 0 auto; }
+.xoder-hero-orb {
+  width: 76px; height: 76px; border-radius: 25px;
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, rgba(244,174,83,.22), rgba(244,174,83,.045));
+  border: 1px solid rgba(244,174,83,.24);
+  box-shadow: 0 12px 55px rgba(244,174,83,.09), inset 0 1px 0 rgba(255,255,255,.13);
+  animation: xoder-float 5s ease-in-out infinite;
+}
+.xoder-orb-core {
+  width: 48px; height: 48px; border-radius: 16px;
+  display: grid; place-items: center;
+  color: #17110a;
+  background: linear-gradient(145deg, #ffd18f, #e99b3e);
+  box-shadow: 0 4px 22px rgba(244,174,83,.32);
+}
+.xoder-eyebrow {
+  color: #e7a958; font-size: 10px; font-weight: 750;
+  letter-spacing: .28em; margin-bottom: 12px;
+}
+.xoder-hero h1 { line-height: 1.08; letter-spacing: -.045em; }
+.xoder-starters { max-width: 680px; }
+.xoder-starter-card {
+  min-height: 112px;
+  background: linear-gradient(145deg, rgba(25,27,39,.78), rgba(15,16,24,.82));
+  border-color: rgba(173,180,207,.11);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+.xoder-starter-card:hover {
+  transform: translateY(-3px);
+  background: linear-gradient(145deg, rgba(38,34,30,.78), rgba(18,19,27,.92));
+  box-shadow: 0 14px 36px rgba(0,0,0,.2), 0 0 0 1px rgba(244,174,83,.06);
+}
+.xoder-starter-icon {
+  display: inline-grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 9px; color: #f4ae53; font-size: 15px;
+  background: rgba(244,174,83,.1); border: 1px solid rgba(244,174,83,.13);
+}
+.xoder-composer-wrap {
+  background: linear-gradient(180deg, rgba(10,11,17,.82), rgba(9,10,16,.98));
+  border-color: var(--xoder-line);
+  backdrop-filter: blur(22px);
+}
+.xoder-composer {
+  padding: 7px;
+  border: 1px solid rgba(174,181,210,.14);
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(24,25,36,.96), rgba(15,16,24,.98));
+  box-shadow: 0 12px 44px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.035);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.xoder-composer:focus-within {
+  border-color: rgba(244,174,83,.38);
+  box-shadow: 0 12px 44px rgba(0,0,0,.24), 0 0 0 3px rgba(244,174,83,.055);
+}
+.xoder-main-input {
+  min-height: 48px; max-height: 180px; background: transparent; border: 0;
+  padding: 13px 12px; line-height: 1.55;
+}
+.xoder-main-input:focus { box-shadow: none; }
+.xoder-run-button {
+  background: linear-gradient(145deg, #ffd18f, #e9a24b);
+  box-shadow: 0 5px 18px rgba(244,174,83,.16), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.xoder-run-button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(244,174,83,.25); }
+.xoder-quick-panel {
+  background: linear-gradient(180deg, rgba(18,19,29,.98), rgba(11,12,19,.98));
+  border-color: var(--xoder-line);
+  box-shadow: -18px 0 55px rgba(0,0,0,.15);
+}
+.xoder-shell button:focus-visible, .xoder-shell input:focus-visible, .xoder-shell textarea:focus-visible, .xoder-shell select:focus-visible {
+  outline: 2px solid rgba(244,174,83,.72);
+  outline-offset: 2px;
+}
+@keyframes xoder-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(2deg); }
+}
+@keyframes xoder-fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.xoder-starter-card { animation: xoder-fade-up .45s both; }
+.xoder-starter-card:nth-child(2) { animation-delay: .05s; }
+.xoder-starter-card:nth-child(3) { animation-delay: .1s; }
+.xoder-starter-card:nth-child(4) { animation-delay: .15s; }
+@media (max-width: 900px) {
+  .xoder-quick-panel { width: 310px; }
+  .xoder-chat-content { padding-left: 18px; padding-right: 18px; }
+}
+@media (max-width: 680px) {
+  .xoder-conversations { width: 210px !important; }
+  .xoder-quick-panel { position: absolute; right: 0; top: 0; bottom: 0; width: min(90vw, 360px); max-width: none; z-index: 30; }
+  .xoder-starters { grid-template-columns: 1fr; }
+  .xoder-hero h1 { font-size: 2.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xoder-hero-orb, .xoder-starter-card { animation: none !important; }
+}
