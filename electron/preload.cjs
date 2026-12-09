@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('xoder', {
   writeTerminal: (terminalId, data) => ipcRenderer.invoke('terminal:write', terminalId, data),
   closeTerminal: (terminalId) => ipcRenderer.invoke('terminal:close', terminalId),
   onTerminalOutput: (cb) => { const handler = (_e, event) => cb(event); ipcRenderer.on('terminal:output', handler); return () => ipcRenderer.removeListener('terminal:output', handler); },
+  openBrowserWindow: () => ipcRenderer.invoke('browser:open-window'),
   onBrowserNewTab: (cb) => {
     const handler = (_e, url) => cb(url);
     ipcRenderer.on('browser:new-tab', handler);
