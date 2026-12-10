@@ -182,16 +182,22 @@ export default function App() {
     setAccount({ name: cleanName, setupDone: true });
   };
 
-  const resetAll = () => {
-    ['xoder.account', 'xoder.sessions.v3', 'xoder.settings.v3', 'xoder.skills.v2', 'xoder.skills', 'xoder.chats'].forEach((k) => {
-      try { localStorage.removeItem(k); } catch { /* */ }
-    });
-    setAccount({ name: '', setupDone: false });
-    setSessions([]);
-    setSettings(DEFAULTS);
-    setSkills(DEFAULT_SKILLS);
-    setActiveId(null);
-    setActivePanel(null);
+  const resetAll = async () => {
+    try {
+      // Clear all Xoder renderer state before Electron clears SQLite and relaunches.
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('xoder.')) localStorage.removeItem(key);
+      }
+      sessionStorage.clear();
+      if (window.xoder?.isElectron && window.xoder.resetApp) {
+        const result = await window.xoder.resetApp();
+        if (!result.ok) throw new Error(result.error || 'Reset failed.');
+        return; // Electron restarts the process after the database transaction.
+      }
+      window.location.reload();
+    } catch (error) {
+      alert('Xoder could not reset: ' + (error instanceof Error ? error.message : String(error)));
+    }
   };
 
   const stopCurrentRun = () => {
@@ -753,7 +759,7 @@ function Row({ item, onSelectOption }: { item: ActivityItem; onSelectOption: (va
     const args = Object.entries(item.call.args || {});
     const command = item.call.name === 'run_command' ? String(item.call.args.command || '') : '';
     return (
-      <details className="group/action w-full text-sm">
+      <details open={item.status === 'running' && item.call.name === 'run_command'} className="group/action w-full text-sm">
         <summary className="flex list-none cursor-pointer items-center gap-3 py-2 text-[#aaa] hover:text-[#eee] [&::-webkit-details-marker]:hidden">
           <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[#888]">
             {item.call.name === 'run_command' ? (
@@ -771,7 +777,8 @@ function Row({ item, onSelectOption }: { item: ActivityItem; onSelectOption: (va
           {args.length > 0 && !command && <div className="space-y-1"><div className="uppercase tracking-wider text-[10px] text-[#666]">Action details</div><pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-[#101010] p-3 font-mono text-[#ccc]">{JSON.stringify(item.call.args, null, 2)}</pre></div>}
           {item.result?.filePath && <div className="text-[#888]">File: <span className="text-[#bbb]">{item.result.filePath}</span></div>}
           {details && <div className="space-y-1"><div className="uppercase tracking-wider text-[10px] text-[#666]">{item.result?.fileContent !== undefined ? 'File content' : item.call.name === 'run_command' ? 'Output' : 'Result'}</div><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#101010] p-3 font-mono text-[#ccc]">{details}</pre></div>}
-          {item.status === 'running' && !details && <div className="text-[#777]">Waiting for action output…</div>}
+          {item.status === 'running' && !details && <div className="text-[#777]">Command is running — waiting for output…</div>}
+          {item.status === 'running' && details && item.call.name === 'run_command' && <div className="text-[#777]">Live output · command is still running</div>}
           {item.result?.exitCode !== undefined && <div className="text-[#777]">Exit code: {item.result.exitCode}{item.result.durationMs !== undefined ? ' · ' + item.result.durationMs + ' ms' : ''}</div>}
         </div>
       </details>
