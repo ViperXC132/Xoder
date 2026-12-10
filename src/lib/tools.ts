@@ -325,7 +325,7 @@ export async function executeTool(
         let res: { ok: boolean; stdout: string; stderr: string; code: number };
         const startedAt = Date.now();
         const unsubscribe = api.onExecOutput?.((event) => {
-          if (event.requestId === call.id) onOutput?.(event.text);
+          if (event.requestId === call.id) onOutput?.(event.stream === 'stderr' ? `\n[stderr]\n${event.text}` : event.text);
         });
         activeCommandIds.add(call.id);
         try {
