@@ -9,496 +9,228 @@ html, body, #root {
 
 body {
   @apply bg-ink text-fog font-sans antialiased;
+  background: #0a0a0a;
 }
 
 :focus-visible {
-  outline: 2px solid theme('colors.forge');
+  outline: 2px solid #666;
   outline-offset: 2px;
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: theme('colors.edge');
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: theme('colors.dim');
-}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3a3a; }
 
-/* Markdown prose */
 .prose-x p { @apply my-2 leading-relaxed; }
-.prose-x h1, .prose-x h2, .prose-x h3 { @apply font-extrabold mt-4 mb-1; }
+.prose-x h1, .prose-x h2, .prose-x h3 { @apply font-semibold mt-4 mb-1; }
 .prose-x ul { @apply list-disc pl-5 my-2; }
 .prose-x ol { @apply list-decimal pl-5 my-2; }
 .prose-x pre {
-  @apply bg-[#0a0a12] border border-edge/80 rounded-lg p-3 my-3 overflow-x-auto text-sm font-mono shadow-inner;
+  @apply bg-[#111] border border-edge rounded-xl p-3 my-3 overflow-x-auto text-sm font-mono;
 }
 .prose-x code:not(pre code) {
-  @apply bg-ink px-1.5 py-0.5 rounded font-mono text-[0.9em] text-forge;
+  @apply bg-[#1a1a1a] px-1.5 py-0.5 rounded font-mono text-[0.9em] text-fog;
 }
-.prose-x a {
-  @apply text-forge underline underline-offset-2 hover:brightness-110;
-}
+.prose-x a { @apply text-fog underline underline-offset-2; }
+.prose-x blockquote { @apply border-l-2 border-edge pl-3 my-3 text-dim; }
+.prose-x table { @apply w-full border-collapse my-3 text-sm; }
+.prose-x th, .prose-x td { @apply border border-edge px-3 py-2 text-left; }
+.prose-x th { @apply bg-panel font-semibold; }
+.prose-x hr { @apply border-edge my-4; }
 
-/* Glow utilities */
-.glow-forge {
-  box-shadow: 0 0 20px -4px theme('colors.forge / 40%');
-}
-
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
+  * { animation: none !important; transition: none !important; }
 }
 
-/* Titlebar drag region helper */
-.titlebar-drag {
-  -webkit-app-region: drag;
-}
-.titlebar-no-drag {
-  -webkit-app-region: no-drag;
-}
+.titlebar-drag { -webkit-app-region: drag; }
+.titlebar-no-drag { -webkit-app-region: no-drag; }
 
-
-/* Refined desktop polish */
 :root {
   color-scheme: dark;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  --xoder-bg: #0a0a0a;
+  --xoder-panel: #111111;
+  --xoder-line: #2a2a2a;
 }
 
 button, input, textarea, select {
   -webkit-tap-highlight-color: transparent;
-}
-
-button {
-  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
-  transition-duration: 160ms;
-  transition-timing-function: ease-out;
-}
-
-button:disabled {
-  cursor: not-allowed;
-}
-
-input, textarea, select {
+  font: inherit;
   color-scheme: dark;
 }
 
 ::selection {
-  color: #09090e;
-  background: theme('colors.forge');
+  background: #333;
+  color: #fff;
 }
 
-.prose-x {
-  overflow-wrap: anywhere;
+/* Shell */
+.xoder-shell { background: #0a0a0a; }
+.xoder-topbar {
+  background: #0a0a0a;
+  border-color: #2a2a2a;
+}
+.electron-window .xoder-topbar {
+  margin-top: 0;
+  height: 48px;
+  min-height: 48px;
+  flex: 0 0 48px;
+}
+.electron-window .xoder-topbar > div:last-child button {
+  -webkit-app-region: no-drag;
 }
 
-.prose-x h1 { @apply text-2xl; }
-.prose-x h2 { @apply text-xl; }
-.prose-x h3 { @apply text-base; }
-.prose-x blockquote {
-  @apply border-l-2 border-forge/60 pl-3 my-3 text-dim;
-}
-.prose-x table {
-  @apply w-full border-collapse my-3 text-sm;
-}
-.prose-x th, .prose-x td {
-  @apply border border-edge px-3 py-2 text-left;
-}
-.prose-x th {
-  @apply bg-panel font-semibold;
-}
-.prose-x hr {
-  @apply border-edge/70 my-4;
-}
-
-/* Keep scrollable panes visually quiet until needed. */
-::-webkit-scrollbar-thumb {
-  background: rgba(130, 130, 150, 0.28);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(160, 160, 180, 0.48);
-}
-
-
-/* Xoder visual refresh */
-:root { --surface-glass: rgba(18,18,27,.82); }
-#root { isolation: isolate; }
-button, input, textarea, select { font: inherit; }
-button { transform: translateZ(0); }
-button:not(:disabled):active { transform: scale(.975); }
-.animate-pop { animation: xoder-pop .16s cubic-bezier(.2,.8,.2,1) both; transform-origin: bottom left; }
-@keyframes xoder-pop { from { opacity:0; transform: translateY(7px) scale(.98); } to { opacity:1; transform: translateY(0) scale(1); } }
-@keyframes xoder-enter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
-.prose-x { animation: xoder-enter .22s ease-out both; }
-input, textarea, select { transition: border-color .18s ease, box-shadow .18s ease, background .18s ease; }
-input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px rgba(244,174,83,.08); }
-::selection { background: rgba(244,174,83,.3); color: white; }
-
-
-/* Xoder 4.0 — premium workspace visual system */
-:root {
-  --xoder-bg: #090a10;
-  --xoder-panel: #10111a;
-  --xoder-panel-raised: #151722;
-  --xoder-line: rgba(174, 181, 210, .105);
-  --xoder-glow: rgba(244, 174, 83, .16);
-}
-body {
-  background:
-    radial-gradient(ellipse at 52% -18%, rgba(121, 91, 58, .13), transparent 42%),
-    var(--xoder-bg);
-}
-.xoder-shell {
-  background:
-    radial-gradient(ellipse at 70% -22%, rgba(236, 164, 83, .075), transparent 38%),
-    linear-gradient(145deg, #0b0c13 0%, #090a10 55%, #0c0d14 100%);
-}
+/* Rail */
 .xoder-rail {
-  background: rgba(8, 9, 15, .88);
-  border-color: var(--xoder-line);
-  backdrop-filter: blur(24px);
-  padding-top: 16px;
+  background: #0a0a0a;
+  border-color: #2a2a2a;
 }
 .xoder-brand-mark {
-  box-shadow: 0 6px 24px rgba(244,174,83,.25), inset 0 1px 0 rgba(255,255,255,.28);
-  transition: transform .3s ease, box-shadow .3s ease;
+  box-shadow: none !important;
 }
-.xoder-brand-mark:hover { transform: rotate(-8deg) scale(1.06); box-shadow: 0 8px 30px rgba(244,174,83,.38); }
+.xoder-brand-mark:hover { transform: none !important; }
 .xoder-rail-button {
-  position: relative;
-  color: #85889a;
-  border: 1px solid transparent;
+  color: #8a8a8a;
 }
 .xoder-rail-button:hover {
-  color: #f4f1eb;
-  background: rgba(255,255,255,.055);
-  border-color: rgba(255,255,255,.055);
-  transform: translateY(-1px);
+  color: #f5f5f5;
+  background: #1a1a1a;
 }
-.xoder-rail-button.bg-forge\/20 {
-  background: linear-gradient(145deg, rgba(244,174,83,.18), rgba(244,174,83,.07));
-  border-color: rgba(244,174,83,.18);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.055), 0 6px 20px rgba(244,174,83,.055);
-}
+
+/* Sessions sidebar */
 .xoder-conversations {
-  background: linear-gradient(180deg, rgba(17,18,27,.96), rgba(12,13,20,.96));
-  border-color: var(--xoder-line);
+  background: #0e0e0e;
+  border-color: #2a2a2a;
 }
-.xoder-conversations-head { border-color: var(--xoder-line); }
 .xoder-new-session {
-  background: linear-gradient(110deg, #f4ae53, #f6c17d);
-  box-shadow: 0 8px 24px rgba(244,174,83,.12), inset 0 1px 0 rgba(255,255,255,.35);
-  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+  background: #f5f5f5 !important;
+  color: #0a0a0a !important;
+  box-shadow: none !important;
 }
-.xoder-new-session:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(244,174,83,.2); }
-.xoder-session { margin: 3px 0; padding: 2px; border-radius: 13px; }
-.xoder-session:hover { background: rgba(255,255,255,.035); }
-.xoder-session.bg-forge\/\[.08\] {
-  background: linear-gradient(110deg, rgba(244,174,83,.105), rgba(244,174,83,.025));
-  box-shadow: inset 0 0 0 1px rgba(244,174,83,.1);
+.xoder-new-session:hover {
+  filter: brightness(0.92);
+  transform: none !important;
 }
-.xoder-topbar {
-  background: rgba(13,14,22,.82);
-  border-color: var(--xoder-line);
-  backdrop-filter: blur(22px);
-}
-.xoder-quick-toggle {
-  background: rgba(255,255,255,.025);
-  border-color: var(--xoder-line);
-}
-.xoder-quick-toggle:hover { background: rgba(244,174,83,.08); border-color: rgba(244,174,83,.25); color: #f4ae53; }
+.xoder-session:hover { background: #1a1a1a; }
+
+/* Chat */
 .xoder-chat-scroll {
-  background-image: radial-gradient(rgba(255,255,255,.026) .7px, transparent .7px);
-  background-size: 22px 22px;
+  background: #0a0a0a;
 }
-.xoder-chat-content { min-height: 100%; }
-.xoder-hero { position: relative; max-width: 760px; margin: 0 auto; }
-.xoder-hero-orb {
-  width: 76px; height: 76px; border-radius: 25px;
-  display: grid; place-items: center;
-  background: linear-gradient(145deg, rgba(244,174,83,.22), rgba(244,174,83,.045));
-  border: 1px solid rgba(244,174,83,.24);
-  box-shadow: 0 12px 55px rgba(244,174,83,.09), inset 0 1px 0 rgba(255,255,255,.13);
-  animation: xoder-float 5s ease-in-out infinite;
+.xoder-chat-content {
+  max-width: 720px;
 }
-.xoder-orb-core {
-  width: 48px; height: 48px; border-radius: 16px;
-  display: grid; place-items: center;
-  color: #17110a;
-  background: linear-gradient(145deg, #ffd18f, #e99b3e);
-  box-shadow: 0 4px 22px rgba(244,174,83,.32);
+.xoder-center-brand h1 {
+  letter-spacing: -0.04em;
 }
-.xoder-eyebrow {
-  color: #e7a958; font-size: 10px; font-weight: 750;
-  letter-spacing: .28em; margin-bottom: 12px;
-}
-.xoder-hero h1 { line-height: 1.08; letter-spacing: -.045em; }
-.xoder-starters { max-width: 680px; }
-.xoder-starter-card {
-  min-height: 112px;
-  background: linear-gradient(145deg, rgba(25,27,39,.78), rgba(15,16,24,.82));
-  border-color: rgba(173,180,207,.11);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
-}
-.xoder-starter-card:hover {
-  transform: translateY(-3px);
-  background: linear-gradient(145deg, rgba(38,34,30,.78), rgba(18,19,27,.92));
-  box-shadow: 0 14px 36px rgba(0,0,0,.2), 0 0 0 1px rgba(244,174,83,.06);
-}
-.xoder-starter-icon {
-  display: inline-grid; place-items: center; width: 28px; height: 28px;
-  border-radius: 9px; color: #f4ae53; font-size: 15px;
-  background: rgba(244,174,83,.1); border: 1px solid rgba(244,174,83,.13);
-}
+
+/* Composer — Grok-like pill */
 .xoder-composer-wrap {
-  background: linear-gradient(180deg, rgba(10,11,17,.82), rgba(9,10,16,.98));
-  border-color: var(--xoder-line);
-  backdrop-filter: blur(22px);
+  background: #0a0a0a;
+  border-color: #2a2a2a;
+}
+.xoder-composer-empty {
+  /* float composer under centered title */
+  position: relative;
+  margin-top: -8vh;
+  padding-bottom: 12vh !important;
 }
 .xoder-composer {
-  padding: 7px;
-  border: 1px solid rgba(174,181,210,.14);
-  border-radius: 20px;
-  background: linear-gradient(145deg, rgba(24,25,36,.96), rgba(15,16,24,.98));
-  box-shadow: 0 12px 44px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.035);
-  transition: border-color .2s ease, box-shadow .2s ease;
+  border: 1px solid #2a2a2a;
+  border-radius: 9999px;
+  background: #111;
+  box-shadow: none;
+  padding: 8px 10px;
 }
 .xoder-composer:focus-within {
-  border-color: rgba(244,174,83,.38);
-  box-shadow: 0 12px 44px rgba(0,0,0,.24), 0 0 0 3px rgba(244,174,83,.055);
+  border-color: #444;
+  box-shadow: 0 0 0 1px #333;
 }
 .xoder-main-input {
-  min-height: 48px; max-height: 180px; background: transparent; border: 0;
-  padding: 13px 12px; line-height: 1.55;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  padding: 10px 14px;
 }
 .xoder-main-input:focus { box-shadow: none; }
 .xoder-run-button {
-  background: linear-gradient(145deg, #ffd18f, #e9a24b);
-  box-shadow: 0 5px 18px rgba(244,174,83,.16), inset 0 1px 0 rgba(255,255,255,.35);
+  background: #f5f5f5 !important;
+  color: #0a0a0a !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+  min-height: 40px;
+  padding-left: 18px;
+  padding-right: 18px;
 }
-.xoder-run-button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(244,174,83,.25); }
+.xoder-run-button:hover:not(:disabled) {
+  filter: brightness(0.92);
+  transform: none !important;
+}
+
+/* Mode/model chips */
+.xoder-composer .rounded-lg {
+  border-radius: 9999px !important;
+  background: #171717 !important;
+  border-color: #2a2a2a !important;
+}
+
+/* Full-height panels (not browser) */
+.xoder-adaptive-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  height: 100% !important;
+  z-index: 35;
+  background: #0a0a0a;
+  border-left: 1px solid #2a2a2a;
+  box-shadow: none;
+}
+.electron-window .xoder-adaptive-panel {
+  top: 48px;
+  height: auto !important;
+}
+
+/* Quick panel */
 .xoder-quick-panel {
-  background: linear-gradient(180deg, rgba(18,19,29,.98), rgba(11,12,19,.98));
-  border-color: var(--xoder-line);
-  box-shadow: -18px 0 55px rgba(0,0,0,.15);
-}
-.xoder-shell button:focus-visible, .xoder-shell input:focus-visible, .xoder-shell textarea:focus-visible, .xoder-shell select:focus-visible {
-  outline: 2px solid rgba(244,174,83,.72);
-  outline-offset: 2px;
-}
-@keyframes xoder-float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-7px) rotate(2deg); }
-}
-@keyframes xoder-fade-up {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.xoder-starter-card { animation: xoder-fade-up .45s both; }
-.xoder-starter-card:nth-child(2) { animation-delay: .05s; }
-.xoder-starter-card:nth-child(3) { animation-delay: .1s; }
-.xoder-starter-card:nth-child(4) { animation-delay: .15s; }
-@media (max-width: 900px) {
-  .xoder-quick-panel { width: 310px; }
-  .xoder-chat-content { padding-left: 18px; padding-right: 18px; }
-}
-@media (max-width: 680px) {
-  .xoder-conversations { width: 210px !important; }
-  .xoder-quick-panel { position: absolute; right: 0; top: 0; bottom: 0; width: min(90vw, 360px); max-width: none; z-index: 30; }
-  .xoder-starters { grid-template-columns: 1fr; }
-  .xoder-hero h1 { font-size: 2.2rem; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .xoder-hero-orb, .xoder-starter-card { animation: none !important; }
+  background: #0e0e0e;
+  border-color: #2a2a2a;
+  box-shadow: none;
 }
 
-
-/* Consistent surfaces across secondary workspaces */
-.xoder-settings, .xoder-skills { background: radial-gradient(ellipse at 50% -20%, rgba(244,174,83,.055), transparent 42%); }
-.xoder-settings > div, .xoder-skills > div { max-width: 920px; padding-top: 34px; padding-bottom: 48px; }
-.xoder-settings-card {
-  position: relative; overflow: hidden;
-  background: linear-gradient(145deg, rgba(23,25,36,.82), rgba(14,15,23,.86));
-  border-color: rgba(174,181,210,.12);
-  box-shadow: 0 12px 36px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.025);
-  transition: border-color .2s ease, transform .2s ease;
+/* Settings / skills full height */
+.xoder-settings, .xoder-skills {
+  height: 100%;
+  background: #0a0a0a;
 }
-.xoder-settings-card:hover { border-color: rgba(244,174,83,.2); }
-.xoder-settings-card h2 { letter-spacing: -.015em; }
-.xoder-settings-card input, .xoder-settings-card textarea, .xoder-settings-card select {
-  background-color: rgba(8,9,15,.72);
-  border-color: rgba(174,181,210,.15);
+
+/* Tool results */
+.xoder-tool-result {
+  background: #111;
+  border-radius: 12px;
+  border-color: #2a2a2a !important;
+}
+
+/* Login */
+.xoder-login-shell { background: #0a0a0a; }
+.xoder-login-card {
+  border: 1px solid #2a2a2a;
+  background: #111;
+  border-radius: 16px;
+  padding: 24px;
+}
+.xoder-login-submit {
+  background: #f5f5f5 !important;
+  color: #0a0a0a !important;
+  border-radius: 9999px !important;
+}
+.xoder-login-input {
+  border: 1px solid #2a2a2a;
+  background: #0a0a0a;
   border-radius: 12px;
 }
-.xoder-settings-card input:focus, .xoder-settings-card textarea:focus, .xoder-settings-card select:focus {
-  border-color: rgba(244,174,83,.55);
-  box-shadow: 0 0 0 3px rgba(244,174,83,.07);
-}
-.xoder-skill-card {
-  min-height: 132px;
-  background: linear-gradient(145deg, rgba(24,26,37,.82), rgba(14,15,23,.9));
-  border-color: rgba(174,181,210,.12);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
-}
-.xoder-skill-card:hover { border-color: rgba(244,174,83,.3); box-shadow: 0 12px 30px rgba(0,0,0,.18); }
-.xoder-skill-grid { gap: 14px; }
-.xoder-settings header h1, .xoder-skills h1 { letter-spacing: -.045em; }
-.xoder-settings-card button, .xoder-skills button { transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease; }
-.xoder-quick-panel > div:first-child { background: rgba(255,255,255,.018); border-color: var(--xoder-line); }
-.xoder-quick-panel form { background: rgba(8,9,15,.32); }
-.xoder-quick-panel textarea { border-radius: 10px; }
 
-.xoder-session {
-  margin: 3px 0;
-  padding: 2px;
-  border-radius: 13px;
-  border-color: transparent;
-}
-.xoder-session:hover { background: rgba(255,255,255,.035); }
-.xoder-session.bg-forge\/\[.08\] {
-  background: linear-gradient(110deg, rgba(244,174,83,.105), rgba(244,174,83,.025));
-  border-color: rgba(244,174,83,.15);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
-}
-.xoder-workspace-footer {
-  background: linear-gradient(145deg, rgba(24,26,37,.8), rgba(14,15,23,.8));
-  border-color: rgba(174,181,210,.1);
-}
-
-/* Practical desktop UI: restrained surfaces, readable hierarchy, minimal motion */
-body { background: #0d0e12; }
-.xoder-shell { background: #0d0e12; }
-.xoder-rail, .xoder-conversations, .xoder-topbar, .xoder-composer-wrap, .xoder-quick-panel {
-  background: #111217;
-  backdrop-filter: none;
-  box-shadow: none;
-}
-.xoder-rail { border-color: #252731; }
-.xoder-brand-mark {
-  border-radius: 9px;
-  box-shadow: none;
-}
-.xoder-brand-mark:hover { transform: none; box-shadow: none; }
-.xoder-new-session {
-  background: #d99a4b;
-  border-radius: 8px;
-  box-shadow: none;
-}
-.xoder-new-session:hover { transform: none; box-shadow: none; filter: brightness(1.06); }
-.xoder-session { border-radius: 7px; }
-.xoder-session.bg-forge\/\[.08\] {
-  background: rgba(217,154,75,.09);
-  border-color: rgba(217,154,75,.22);
-  box-shadow: none;
-}
-.xoder-topbar { height: 50px; border-color: #252731; }
-.xoder-quick-toggle {
-  border-radius: 7px;
-  background: transparent;
-  border-color: #30323c;
-}
-.xoder-quick-toggle:hover { background: #1b1d25; border-color: #4a4d59; color: #f0f0f2; }
-.xoder-chat-scroll { background: #0d0e12; background-image: none; }
-.xoder-chat-content { max-width: 900px; }
-.xoder-hero { max-width: 720px; padding-top: 42px; }
-.xoder-hero-orb { display: none; }
-.xoder-eyebrow { color: #a6a8b2; letter-spacing: .12em; font-size: 10px; margin-bottom: 10px; }
-.xoder-hero h1 { font-size: clamp(28px, 3vw, 38px); line-height: 1.15; letter-spacing: -.025em; }
-.xoder-hero h1 span { color: #e4b273; }
-.xoder-starters { max-width: 680px; gap: 9px; }
-.xoder-starter-card {
-  min-height: 78px;
-  border-radius: 9px;
-  padding: 13px 15px;
-  background: #13151b;
-  border-color: #292c36;
-  box-shadow: none;
-  animation: none;
-}
-.xoder-starter-card:hover {
-  transform: none;
-  background: #191b22;
-  border-color: #55515a;
-  box-shadow: none;
-}
-.xoder-starter-icon {
-  display: none;
-}
-.xoder-starter-card .block.mt-3 { margin-top: 0; }
-.xoder-starter-card .text-forge { color: #e4b273; }
-.xoder-composer-wrap { padding: 14px 20px; border-color: #252731; }
-.xoder-composer {
-  gap: 8px;
-  border-radius: 10px;
-  padding: 8px;
-  background: #15171e;
-  border: 1px solid #30333d;
-  box-shadow: none;
-}
-.xoder-composer:focus-within {
-  border-color: rgba(217,154,75,.55);
-  box-shadow: 0 0 0 2px rgba(217,154,75,.07);
-}
-.xoder-main-input { min-height: 44px; background: transparent; padding: 10px 12px; }
-.xoder-run-button {
-  min-height: 42px;
-  border-radius: 7px;
-  background: #d99a4b;
-  box-shadow: none;
-}
-.xoder-run-button:hover:not(:disabled) { transform: none; box-shadow: none; filter: brightness(1.06); }
-.xoder-quick-panel {
-  width: 350px;
-  max-width: 38vw;
-  border-left: 1px solid #292c35;
-  box-shadow: none;
-  animation: none;
-}
-.xoder-quick-panel > div:first-child { background: #14161d; border-color: #292c35; }
-.xoder-quick-panel form { background: #111217; }
-.xoder-tool-result {
-  background: #12141a;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.xoder-tool-result summary:hover { background: rgba(255,255,255,.025); }
-.xoder-tool-result pre { margin: 0; border: 1px solid #252832; }
-.xoder-workspace-footer { display: none !important; }
-.xoder-shell button:focus-visible, .xoder-shell input:focus-visible, .xoder-shell textarea:focus-visible, .xoder-shell select:focus-visible {
-  outline: 2px solid rgba(217,154,75,.65);
-  outline-offset: 2px;
-}
-.xoder-starter-card, .xoder-hero-orb { animation: none !important; }
-@media (max-width: 760px) {
-  .xoder-quick-panel { width: min(88vw, 350px); max-width: none; }
-  .xoder-conversations { width: 210px !important; }
-}
-
-/* Browser tab strip and navigation controls */
-.xoder-browser-tab { min-height: 36px; border-radius: 8px 8px 0 0; }
-.xoder-browser-tab button { width: 18px; height: 18px; line-height: 16px; border-radius: 4px; }
-.xoder-browser-tab button:hover { background: rgba(255,255,255,.09); }
-.browser-nav {
-  width: 32px; height: 32px; flex: 0 0 auto; border-radius: 7px;
-  color: #a4a6b2; background: transparent;
-}
-.browser-nav:hover:not(:disabled) { color: #f1f1f4; background: #242630; }
-.browser-nav:disabled { opacity: .3; cursor: default; }
-.xoder-browser input { color: #e8e8ed; }
-
-
-/* Keep Electron's embedded browser guest in sync with the full flex viewport. */
+/* Browser untouched beyond container */
 .xoder-browser {
   width: 100%;
   min-width: 0;
@@ -518,199 +250,10 @@ body { background: #0d0e12; }
   inset: 0;
   width: 100%;
   height: 100%;
-  min-width: 0;
-  min-height: 0;
   border: 0;
 }
 
-/* Xoder 4.0 adaptive workspace panels */
-.xoder-adaptive-panel {
-  position: absolute;
-  top: 50px;
-  right: 0;
-  bottom: 0;
-  z-index: 35;
-  background: #101116;
-  border-left: 1px solid #2b2d36;
-  box-shadow: -24px 0 64px rgba(0,0,0,.34);
-  animation: xoder-panel-in .16s ease-out both;
-}
-@keyframes xoder-panel-in {
-  from { opacity: 0; transform: translateX(8px); }
-  to { opacity: 1; transform: translateX(0); }
-}
 @media (max-width: 760px) {
   .xoder-adaptive-panel { width: 100% !important; }
-}
-
-
-/* The workspace header starts at the actual top edge. Window controls stay
-   inside their own non-draggable area at the far right. */
-.electron-window .xoder-topbar {
-  margin-top: 0;
-  height: 64px;
-  min-height: 64px;
-  padding-top: 0;
-  box-sizing: border-box;
-  position: relative;
-  z-index: 20;
-  width: 100%;
-  flex: 0 0 64px;
-}
-.electron-window .xoder-topbar > div:last-child {
-  flex: 0 0 auto;
-  margin-left: auto;
-  position: relative;
-  z-index: 30;
-}
-.electron-window .xoder-topbar > div:last-child button {
-  -webkit-app-region: no-drag;
-  position: relative;
-  z-index: 31;
-}
-
-
-/* Refined first-run setup: warm graphite surfaces with a restrained amber focus. */
-.xoder-login-shell {
-  background:
-    radial-gradient(ellipse at 50% 12%, rgba(244, 174, 83, .15), transparent 38%),
-    radial-gradient(ellipse at 8% 88%, rgba(244, 174, 83, .055), transparent 34%),
-    #090a10;
-}
-.xoder-login-stage { position: relative; isolation: isolate; }
-.xoder-login-stage::before {
-  content: "";
-  position: absolute;
-  width: min(72vw, 620px);
-  aspect-ratio: 1;
-  border: 1px solid rgba(244, 174, 83, .07);
-  border-radius: 50%;
-  box-shadow: 0 0 0 42px rgba(244, 174, 83, .018), 0 0 0 84px rgba(244, 174, 83, .012);
-  pointer-events: none;
-  z-index: -1;
-}
-.xoder-login-card {
-  padding: clamp(24px, 4vw, 38px);
-  border: 1px solid rgba(244, 174, 83, .16);
-  border-radius: 26px;
-  background: linear-gradient(155deg, rgba(22, 23, 31, .97), rgba(13, 14, 20, .98));
-  box-shadow: 0 28px 90px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.045);
-}
-.xoder-login-mark {
-  width: 62px;
-  height: 62px;
-  display: grid;
-  place-items: center;
-  border-radius: 19px;
-  color: #17110a;
-  background: linear-gradient(145deg, #ffd18f, #e99a3e);
-  box-shadow: 0 12px 34px rgba(244,174,83,.2), inset 0 1px 0 rgba(255,255,255,.48);
-}
-.xoder-login-eyebrow {
-  color: #e9ad65;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: .22em;
-}
-.xoder-login-form {
-  padding: 20px;
-  border: 1px solid rgba(255,255,255,.075);
-  border-radius: 17px;
-  background: rgba(7,8,13,.55);
-}
-.xoder-login-input {
-  color: #f3f1ec;
-  background: #0b0c12;
-  border: 1px solid #34313a;
-  transition: border-color .18s ease, box-shadow .18s ease;
-}
-.xoder-login-input:focus {
-  border-color: rgba(244,174,83,.78);
-  box-shadow: 0 0 0 3px rgba(244,174,83,.1);
-}
-.xoder-login-submit {
-  color: #1a1208;
-  background: linear-gradient(110deg, #f4ae53, #ffd18f);
-  box-shadow: 0 8px 24px rgba(244,174,83,.15), inset 0 1px 0 rgba(255,255,255,.42);
-}
-.xoder-login-submit:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px); }
-.xoder-login-footnote { color: #777985; }
-
-/* Dedicated browser chrome. Website content remains untouched inside its webview. */
-.xoder-browser {
-  color: #ece9e3;
-  background: #0b0c11;
-}
-.xoder-browser-tabs {
-  min-height: 46px;
-  border-color: rgba(244,174,83,.12);
-  background: linear-gradient(180deg, #171820, #12131a);
-}
-.xoder-browser-tab-strip { scrollbar-width: thin; }
-.xoder-browser-tab {
-  color: #92939d;
-  background: rgba(255,255,255,.018);
-  border-color: transparent;
-  transition: color .16s ease, background .16s ease, border-color .16s ease;
-}
-.xoder-browser-tab:hover {
-  color: #e8e5df;
-  background: rgba(255,255,255,.045);
-}
-.xoder-browser-tab.is-active {
-  color: #ffe0b7;
-  background: #0b0c11;
-  border-color: rgba(244,174,83,.23);
-  box-shadow: inset 0 2px 0 rgba(244,174,83,.8);
-}
-.xoder-browser-tab button { color: #858691; }
-.xoder-browser-tab button:hover { color: #ff8c82; background: rgba(255,110,100,.1); }
-.xoder-browser-new-tab {
-  color: #a6a7b0;
-  background: transparent;
-}
-.xoder-browser-new-tab:hover {
-  color: #ffc47d;
-  background: rgba(244,174,83,.1);
-}
-.xoder-browser-toolbar {
-  border-color: rgba(244,174,83,.11);
-  background: #101118;
-}
-.xoder-browser .browser-nav {
-  width: 32px;
-  height: 32px;
-  color: #b8b7bf;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: transparent;
-}
-.xoder-browser .browser-nav:hover:not(:disabled) {
-  color: #ffd19a;
-  border-color: rgba(244,174,83,.2);
-  background: rgba(244,174,83,.09);
-}
-.xoder-browser-address {
-  color: #f0ede7;
-  border: 1px solid #343541;
-  background: #090a10;
-}
-.xoder-browser-address:focus {
-  border-color: rgba(244,174,83,.72);
-  box-shadow: 0 0 0 3px rgba(244,174,83,.09);
-}
-.xoder-browser-go {
-  color: #1a1208;
-  background: linear-gradient(110deg, #f4ae53, #ffd18f);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
-}
-.xoder-browser-go:hover { filter: brightness(1.08); }
-.xoder-browser-viewport {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(244,174,83,.07), transparent 42%),
-    #090a10;
-}
-.xoder-browser-viewport webview { background: #fff; }
-@media (prefers-reduced-motion: reduce) {
-  .xoder-login-card, .xoder-login-submit, .xoder-browser-tab { transition: none !important; }
+  .xoder-conversations { width: 100% !important; max-width: 100%; }
 }
