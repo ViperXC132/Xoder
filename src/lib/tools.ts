@@ -224,9 +224,11 @@ export async function executeTool(
         const p = resolvePath(call.args.path, cwd);
         const parent = p.replace(/[\\/][^\\/]+$/, '');
         if (parent && parent !== p) await api.createFolder(parent);
+        const previous = await api.readFile(p);
+        const existed = previous.ok;
         const res = await api.writeFile(p, call.args.content ?? '');
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Wrote ${shortName(p)}`, filePath: p, fileContent: call.args.content ?? '' };
+        return { id: call.id, name: call.name, ok: true, output: `${existed ? 'Updated' : 'Created'} ${shortName(p)}`, filePath: p, fileContent: call.args.content ?? '' };
       }
 
       case 'create_folder': {
