@@ -13,7 +13,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #666;
+  outline: 2px solid #555;
   outline-offset: 2px;
 }
 
@@ -33,11 +33,36 @@ body {
   @apply bg-[#1a1a1a] px-1.5 py-0.5 rounded font-mono text-[0.9em] text-fog;
 }
 .prose-x a { @apply text-fog underline underline-offset-2; }
-.prose-x blockquote { @apply border-l-2 border-edge pl-3 my-3 text-dim; }
-.prose-x table { @apply w-full border-collapse my-3 text-sm; }
-.prose-x th, .prose-x td { @apply border border-edge px-3 py-2 text-left; }
-.prose-x th { @apply bg-panel font-semibold; }
-.prose-x hr { @apply border-edge my-4; }
+
+:root { color-scheme: dark; }
+
+.xoder-shell { background: #0a0a0a; }
+.xoder-topbar { background: #0a0a0a; border-color: #2a2a2a; }
+.electron-window .xoder-topbar {
+  height: 48px;
+  min-height: 48px;
+  flex: 0 0 48px;
+}
+.electron-window .xoder-topbar button { -webkit-app-region: no-drag; }
+
+.xoder-rail { background: #0a0a0a; border-color: #2a2a2a; }
+.xoder-conversations { background: #0e0e0e; border-color: #2a2a2a; }
+.xoder-new-session {
+  background: #f5f5f5 !important;
+  color: #0a0a0a !important;
+}
+
+.xoder-chat-scroll { background: #0a0a0a; }
+
+/* Empty state: pull composer up under the title */
+.xoder-composer-empty {
+  margin-top: -4vh;
+  padding-bottom: 8vh !important;
+}
+
+.xoder-composer-shell {
+  width: 100%;
+}
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -46,191 +71,6 @@ body {
 .titlebar-drag { -webkit-app-region: drag; }
 .titlebar-no-drag { -webkit-app-region: no-drag; }
 
-:root {
-  color-scheme: dark;
-  --xoder-bg: #0a0a0a;
-  --xoder-panel: #111111;
-  --xoder-line: #2a2a2a;
-}
-
-button, input, textarea, select {
-  -webkit-tap-highlight-color: transparent;
-  font: inherit;
-  color-scheme: dark;
-}
-
-::selection {
-  background: #333;
-  color: #fff;
-}
-
-/* Shell */
-.xoder-shell { background: #0a0a0a; }
-.xoder-topbar {
-  background: #0a0a0a;
-  border-color: #2a2a2a;
-}
-.electron-window .xoder-topbar {
-  margin-top: 0;
-  height: 48px;
-  min-height: 48px;
-  flex: 0 0 48px;
-}
-.electron-window .xoder-topbar > div:last-child button {
-  -webkit-app-region: no-drag;
-}
-
-/* Rail */
-.xoder-rail {
-  background: #0a0a0a;
-  border-color: #2a2a2a;
-}
-.xoder-brand-mark {
-  box-shadow: none !important;
-}
-.xoder-brand-mark:hover { transform: none !important; }
-.xoder-rail-button {
-  color: #8a8a8a;
-}
-.xoder-rail-button:hover {
-  color: #f5f5f5;
-  background: #1a1a1a;
-}
-
-/* Sessions sidebar */
-.xoder-conversations {
-  background: #0e0e0e;
-  border-color: #2a2a2a;
-}
-.xoder-new-session {
-  background: #f5f5f5 !important;
-  color: #0a0a0a !important;
-  box-shadow: none !important;
-}
-.xoder-new-session:hover {
-  filter: brightness(0.92);
-  transform: none !important;
-}
-.xoder-session:hover { background: #1a1a1a; }
-
-/* Chat */
-.xoder-chat-scroll {
-  background: #0a0a0a;
-}
-.xoder-chat-content {
-  max-width: 720px;
-}
-.xoder-center-brand h1 {
-  letter-spacing: -0.04em;
-}
-
-/* Composer — Grok-like pill */
-.xoder-composer-wrap {
-  background: #0a0a0a;
-  border-color: #2a2a2a;
-}
-.xoder-composer-empty {
-  /* float composer under centered title */
-  position: relative;
-  margin-top: -8vh;
-  padding-bottom: 12vh !important;
-}
-.xoder-composer {
-  border: 1px solid #2a2a2a;
-  border-radius: 9999px;
-  background: #111;
-  box-shadow: none;
-  padding: 8px 10px;
-}
-.xoder-composer:focus-within {
-  border-color: #444;
-  box-shadow: 0 0 0 1px #333;
-}
-.xoder-main-input {
-  min-height: 44px;
-  background: transparent;
-  border: 0;
-  padding: 10px 14px;
-}
-.xoder-main-input:focus { box-shadow: none; }
-.xoder-run-button {
-  background: #f5f5f5 !important;
-  color: #0a0a0a !important;
-  border-radius: 9999px !important;
-  box-shadow: none !important;
-  min-height: 40px;
-  padding-left: 18px;
-  padding-right: 18px;
-}
-.xoder-run-button:hover:not(:disabled) {
-  filter: brightness(0.92);
-  transform: none !important;
-}
-
-/* Mode/model chips */
-.xoder-composer .rounded-lg {
-  border-radius: 9999px !important;
-  background: #171717 !important;
-  border-color: #2a2a2a !important;
-}
-
-/* Full-height panels (not browser) */
-.xoder-adaptive-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  height: 100% !important;
-  z-index: 35;
-  background: #0a0a0a;
-  border-left: 1px solid #2a2a2a;
-  box-shadow: none;
-}
-.electron-window .xoder-adaptive-panel {
-  top: 48px;
-  height: auto !important;
-}
-
-/* Quick panel */
-.xoder-quick-panel {
-  background: #0e0e0e;
-  border-color: #2a2a2a;
-  box-shadow: none;
-}
-
-/* Settings / skills full height */
-.xoder-settings, .xoder-skills {
-  height: 100%;
-  background: #0a0a0a;
-}
-
-/* Tool results */
-.xoder-tool-result {
-  background: #111;
-  border-radius: 12px;
-  border-color: #2a2a2a !important;
-}
-
-/* Login */
-.xoder-login-shell { background: #0a0a0a; }
-.xoder-login-card {
-  border: 1px solid #2a2a2a;
-  background: #111;
-  border-radius: 16px;
-  padding: 24px;
-}
-.xoder-login-submit {
-  background: #f5f5f5 !important;
-  color: #0a0a0a !important;
-  border-radius: 9999px !important;
-}
-.xoder-login-input {
-  border: 1px solid #2a2a2a;
-  background: #0a0a0a;
-  border-radius: 12px;
-}
-
-/* Browser untouched beyond container */
 .xoder-browser {
   width: 100%;
   min-width: 0;
@@ -251,9 +91,4 @@ button, input, textarea, select {
   width: 100%;
   height: 100%;
   border: 0;
-}
-
-@media (max-width: 760px) {
-  .xoder-adaptive-panel { width: 100% !important; }
-  .xoder-conversations { width: 100% !important; max-width: 100%; }
 }
