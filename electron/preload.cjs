@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('xoder', {
   exists: (targetPath) => ipcRenderer.invoke('fs:exists', targetPath),
   selectFolder: () => ipcRenderer.invoke('fs:selectFolder'),
   selectFile: () => ipcRenderer.invoke('fs:selectFile'),
+  selectFiles: () => ipcRenderer.invoke('fs:selectFiles'),
 
   // Shell
   exec: (command, cwd, shellType, requestId) => ipcRenderer.invoke('shell:exec', command, cwd, shellType, requestId),
