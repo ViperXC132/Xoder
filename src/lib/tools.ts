@@ -347,7 +347,7 @@ export function parseXmlToolCalls(content: string): ToolCall[] {
 export function toolLabel(call: ToolCall, result?: ToolResult): string {
   const a = call.args;
   switch (call.name) {
-    case 'write_file': return result?.ok ? `Created ${shortName(a.path || '')}` : `Create ${shortName(a.path || '')}`;
+    case 'write_file': return result?.ok ? result.output : `Create ${shortName(a.path || '')}`;
     case 'read_file': return `Read ${shortName(a.path || '')}`;
     case 'delete_path': return result?.ok ? `Deleted ${shortName(a.path || '')}` : `Delete ${shortName(a.path || '')}`;
     case 'create_folder': return result?.ok ? `Created ${shortName(a.path || '')}/` : `Create folder`;
