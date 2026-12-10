@@ -131,7 +131,7 @@ export const TOOL_DEFINITIONS = [
     type: 'function' as const,
     function: {
       name: 'run_command',
-      description: 'Run a shell command (cmd or pwsh).',
+      description: 'Run one carefully verified shell command (cmd or PowerShell). Inspect paths and environment first; avoid destructive/system commands and never guess flags or paths.',
       parameters: {
         type: 'object',
         properties: {
@@ -252,6 +252,16 @@ export async function executeTool(
       }
 
       case 'run_command': {
+        const command = String(call.args.command || '').trim();
+        if (!command) return { id: call.id, name: call.name, ok: false, output: 'Blocked: command is empty.' };
+        const dangerous = [
+          /\b(format|diskpart|shutdown|restart-computer|stop-computer|reg\s+(delete|add)|bcdedit|cipher\s+\/w)\b/i,
+          /\b(remove-item|rm|del|erase|rmdir|rd)\b[^\r\n]*(?:-recurse|-force|\/s|\/q|\-rf|\-r\s+\-f)/i,
+          /\b(git\s+clean\s+[^\r\n]*-f|git\s+reset\s+--hard|taskkill\s+[^\r\n]*\/f)\b/i,
+        ];
+        if (dangerous.some((pattern) => pattern.test(command))) {
+          return { id: call.id, name: call.name, ok: false, output: 'Blocked for safety: this command can cause irreversible data loss or change system state. Ask the user to confirm the exact action and scope, then use a safer, narrowly scoped alternative where possible.' };
+        }
         const shell = (call.args.shell === 'pwsh' || (!call.args.shell && defaultShell === 'pwsh') ? 'pwsh' : 'cmd') as 'cmd' | 'pwsh';
         const cmdCwd = call.args.cwd ? resolvePath(call.args.cwd, cwd) : cwd;
         if (signal?.aborted) {
@@ -266,7 +276,7 @@ export async function executeTool(
         });
         activeCommandIds.add(call.id);
         try {
-          res = await api.exec(call.args.command || '', cmdCwd, shell, call.id);
+          res = await api.exec(command, cmdCwd, shell, call.id);
         } finally {
           activeCommandIds.delete(call.id);
           unsubscribe?.();
