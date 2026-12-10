@@ -1,1 +1,657 @@
-PLACEHOLDER
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
+import TitleBar from './components/TitleBar';
+import Browser from './components/Browser';
+import Skills from './components/Skills';
+import SettingsPage from './components/SettingsPage';
+import Terminal from './components/Terminal';
+import {
+  IconChat, IconBrowser, IconSkills, IconSettings, IconHome,
+  IconCheck, IconSpinner, IconAlert, IconTerminal,
+} from './components/Icons';
+import { runAgent, type AgentMessage, type AgentEvent } from './lib/agent';
+import { stopActiveCommands, toolLabel, type ToolCall, type ToolResult } from './lib/tools';
+
+type ReasoningLevel = 'Ultimate' | 'High' | 'Medium' | 'Balanced' | 'Low';
+type Settings = {
+  key: string; base: string; models: string; autoApprove: boolean;
+  maxToolRounds: number; shell: 'cmd' | 'pwsh'; reasoning?: ReasoningLevel;
+};
+type Account = { name: string; setupDone: boolean };
+type Skill = { id: string; name: string; description: string; instruction: string; enabled?: boolean };
+type Session = {
+  id: string; title: string; messages: AgentMessage[]; activity: ActivityItem[];
+  pinned?: boolean; archived?: boolean; createdAt?: number; updatedAt?: number; workspacePath?: string;
+};
+type ActivityItem =
+  | { kind: 'text'; text: string }
+  | { kind: 'tool'; call: ToolCall; result?: ToolResult; status: 'running' | 'done' }
+  | { kind: 'error'; text: string }
+  | { kind: 'user'; text: string }
+  | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
+type View = 'chat' | 'browser' | 'skills' | 'settings' | 'terminal';
+
+const DEFAULT_SKILLS: Skill[] = [
+  { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked to create a skill, design a reusable playbook. Emit <xoder-skill>{"name":"...","description":"...","instruction":"..."}</xoder-skill> when done.' },
+  { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding tasks clearly.', instruction: 'Prefer simple reliable solutions. Inspect before editing and verify changes.' },
+];
+
+const DEFAULTS: Settings = {
+  key: '', base: 'https://openrouter.ai/api/v1',
+  models: 'anthropic/claude-sonnet-4\nopenai/gpt-4o\ngoogle/gemini-2.5-pro',
+  autoApprove: true, maxToolRounds: 20, shell: 'cmd', reasoning: 'Balanced',
+};
+
+const NAV: { id: View; label: string; icon: ReactNode }[] = [
+  { id: 'chat', label: 'Chat', icon: <IconChat /> },
+  { id: 'browser', label: 'Browser', icon: <IconBrowser /> },
+  { id: 'skills', label: 'Skills', icon: <IconSkills /> },
+  { id: 'settings', label: 'Settings', icon: <IconSettings /> },
+  { id: 'terminal', label: 'Terminal', icon: <IconTerminal /> },
+];
+
+function useStored<T>(name: string, init: T) {
+  const [v, setV] = useState<T>(() => {
+    try {
+      const s = localStorage.getItem(name);
+      return s ? (JSON.parse(s) as T) : init;
+    } catch { return init; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(name, JSON.stringify(v)); } catch { /* */ }
+  }, [name, v]);
+  return [v, setV] as const;
+}
+
+export default function App() {
+  const [account, setAccount] = useStored<Account>('xoder.account', { name: '', setupDone: false });
+  const [sessions, setSessions] = useStored<Session[]>('xoder.sessions.v3', []);
+  const [settings, setSettings] = useStored<Settings>('xoder.settings.v3', DEFAULTS);
+  const [skills, setSkills] = useStored<Skill[]>('xoder.skills.v2', DEFAULT_SKILLS);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [model, setModel] = useState('');
+  const [mode, setMode] = useState<'build' | 'plan' | 'ask' | 'debug' | 'review' | 'explain'>('build');
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [reasoningMenuOpen, setReasoningMenuOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [busySessionId, setBusySessionId] = useState<string | null>(null);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState<Exclude<View, 'chat'> | null>(null);
+  const [workspace, setWorkspace] = useState('');
+  const [setupName, setSetupName] = useState('');
+  const [setupKey, setSetupKey] = useState('');
+  const [setupError, setSetupError] = useState('');
+  const [quickInput, setQuickInput] = useState('');
+  const [quickMessages, setQuickMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const isElectron = !!window.xoder?.isElectron;
+
+  const models = settings.models.split('\n').map((m) => m.trim()).filter(Boolean);
+  const currentModel = models.includes(model) ? model : models[0] ?? '';
+  const reasoning = settings.reasoning ?? 'Balanced';
+  const session = sessions.find((s) => s.id === activeId) ?? null;
+  const activity = session?.activity ?? [];
+
+  const slashMatch = input.match(/^\/([^\s]*)$/);
+  const slashQuery = slashMatch?.[1]?.toLowerCase() ?? null;
+  const slashSuggestions =
+    slashQuery === null
+      ? []
+      : skills
+          .filter((s) => s.enabled !== false)
+          .filter(
+            (s) =>
+              !slashQuery ||
+              s.name.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(slashQuery.replace(/[^a-z0-9]/g, ''))
+          );
+  const skillCommand = (name: string) =>
+    name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  useEffect(() => {
+    if (isElectron && window.xoder && !workspace) {
+      window.xoder.getPath('documents').then(async (res) => {
+        if (res.ok && res.path) {
+          const sep = window.xoder!.platform === 'win32' ? '\\' : '/';
+          const root = res.path.replace(/[\\/]$/, '') + sep + 'Xoder';
+          const created = await window.xoder!.createFolder(root);
+          if (created.ok) setWorkspace(root);
+        }
+      });
+    }
+  }, [isElectron, workspace]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [activity.length, busy]);
+
+  const patchSession = useCallback(
+    (id: string, fn: (s: Session) => Session) => {
+      setSessions((all) => all.map((s) => (s.id === id ? { ...fn(s), updatedAt: Date.now() } : s)));
+    },
+    [setSessions]
+  );
+
+  const newSession = () => {
+    setActiveId(null);
+    setActivePanel(null);
+    setSessionsOpen(false);
+  };
+
+  const removeSession = (id: string) => {
+    setSessions((all) => all.filter((s) => s.id !== id));
+    if (id === activeId) newSession();
+  };
+
+  const finishSetup = () => {
+    const cleanName = setupName.trim();
+    if (!/^[a-zA-Z0-9]{3,20}$/.test(cleanName)) {
+      setSetupError('Use 3–20 letters or numbers only.');
+      return;
+    }
+    setSetupError('');
+    const next = { ...settings };
+    if (setupKey.trim()) next.key = setupKey.trim();
+    setSettings(next);
+    setAccount({ name: cleanName, setupDone: true });
+  };
+
+  const resetAll = () => {
+    ['xoder.account', 'xoder.sessions.v3', 'xoder.settings.v3', 'xoder.skills.v2', 'xoder.skills', 'xoder.chats'].forEach((k) => {
+      try { localStorage.removeItem(k); } catch { /* */ }
+    });
+    setAccount({ name: '', setupDone: false });
+    setSessions([]);
+    setSettings(DEFAULTS);
+    setSkills(DEFAULT_SKILLS);
+    setActiveId(null);
+    setActivePanel(null);
+  };
+
+  const stopCurrentRun = () => {
+    abortRef.current?.abort();
+    void stopActiveCommands();
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) {
+        if (event.key === 'Escape') {
+          setSessionsOpen(false);
+          setActivePanel(null);
+          setQuickOpen(false);
+          setModeMenuOpen(false);
+          setModelMenuOpen(false);
+        }
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const go = (panel: Exclude<View, 'chat'> | null) => {
+        event.preventDefault();
+        setActivePanel(panel);
+      };
+      if (event.shiftKey && key === 'n') { event.preventDefault(); newSession(); }
+      else if (key === 'p') { event.preventDefault(); setSessionsOpen((o) => !o); }
+      else if (event.shiftKey && key === 't') go('terminal');
+      else if (key === ',') go('settings');
+      else if (event.shiftKey && key === 'a') { event.preventDefault(); setQuickOpen((v) => !v); }
+      else if (event.shiftKey && key === 'b') go('browser');
+      else if (event.shiftKey && key === 'k') go('skills');
+      else if (key === '1') { event.preventDefault(); setActivePanel(null); }
+      else if (key === '2') go('browser');
+      else if (key === '3') go('skills');
+      else if (key === '4') go('settings');
+      else if (key === '5') go('terminal');
+      else if (event.shiftKey && key === 'l') { event.preventDefault(); setInput(''); }
+      else if (event.shiftKey && key === '.') { event.preventDefault(); if (busy) stopCurrentRun(); }
+      else if (event.shiftKey && key === 'h') {
+        event.preventDefault();
+        setActivePanel(null);
+        setSessionsOpen(false);
+        setQuickOpen(false);
+      }
+      else if (key === 'b' && !event.shiftKey) { event.preventDefault(); setSessionsOpen((o) => !o); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy]);
+
+  const send = async (text: string) => {
+    let q = text.trim();
+    if (!q || busy) return;
+    if (!settings.key || !models.length) {
+      setActivePanel('settings');
+      return;
+    }
+    if (!isElectron) {
+      alert('Desktop app required.\n\nnpm run desktop');
+      return;
+    }
+
+    let selectedSkill: Skill | undefined;
+    const slash = q.match(/^\/([a-zA-Z0-9_-]+)(?:\s+|$)/);
+    if (slash) {
+      const wanted = slash[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+      selectedSkill = skills.find(
+        (s) => s.enabled !== false && s.name.toLowerCase().replace(/[^a-z0-9]/g, '') === wanted
+      );
+      if (!selectedSkill) {
+        alert('Skill /' + slash[1] + ' not found.');
+        return;
+      }
+      q = q.slice(slash[0].length).trim() || 'Use the ' + selectedSkill.name + ' skill.';
+    }
+
+    setInput('');
+    setBusy(true);
+
+    let id = activeId;
+    let history: AgentMessage[] = [];
+    if (!id) {
+      const newId = crypto.randomUUID();
+      id = newId;
+      const now = Date.now();
+      setSessions((s) => [
+        { id: newId, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }], createdAt: now, updatedAt: now, workspacePath: workspace },
+        ...s,
+      ]);
+      setActiveId(newId);
+    } else {
+      history = session?.messages ?? [];
+      patchSession(id, (s) => ({ ...s, activity: [...s.activity, { kind: 'user', text: q }] }));
+    }
+
+    const sid = id;
+    setBusySessionId(sid);
+    const ac = new AbortController();
+    abortRef.current = ac;
+
+    const skillHint = selectedSkill
+      ? '\n\n[Skill: ' + selectedSkill.name + ']\n' + selectedSkill.instruction
+      : skills.filter((s) => s.enabled !== false).length
+        ? '\nPreferred skills: ' + skills.filter((s) => s.enabled !== false).map((s) => s.name).join(', ')
+        : '';
+
+    const onEvent = (e: AgentEvent) => {
+      if (e.type === 'text' && e.text) {
+        patchSession(sid, (s) => {
+          const act = [...s.activity];
+          const last = act[act.length - 1];
+          if (last?.kind === 'text') act[act.length - 1] = { kind: 'text', text: last.text + e.text };
+          else act.push({ kind: 'text', text: e.text! });
+          return { ...s, activity: act };
+        });
+      } else if (e.type === 'tool_start' && e.tool) {
+        patchSession(sid, (s) => ({
+          ...s,
+          activity: [...s.activity, { kind: 'tool', call: e.tool!, status: 'running' }],
+        }));
+      } else if (e.type === 'tool_end' && e.tool && e.result) {
+        patchSession(sid, (s) => ({
+          ...s,
+          activity: s.activity.map((a) =>
+            a.kind === 'tool' && a.call.id === e.tool!.id && a.status === 'running'
+              ? { kind: 'tool' as const, call: e.tool!, result: e.result, status: 'done' as const }
+              : a
+          ),
+        }));
+      } else if (e.type === 'error') {
+        patchSession(sid, (s) => ({
+          ...s,
+          activity: [...s.activity, { kind: 'error', text: e.error || 'Error' }],
+        }));
+      }
+    };
+
+    try {
+      const finalMessages = await runAgent({
+        settings: {
+          key: settings.key,
+          base: settings.base,
+          model: currentModel,
+          autoApprove: settings.autoApprove,
+          maxToolRounds: settings.maxToolRounds,
+        },
+        userMessage: q + skillHint + '\nMode: ' + mode,
+        history,
+        cwd: workspace || '.',
+        setCwd: setWorkspace,
+        signal: ac.signal,
+        onEvent,
+      });
+      patchSession(sid, (s) => ({ ...s, messages: finalMessages }));
+    } catch (err) {
+      onEvent({ type: 'error', error: (err as Error).message });
+    }
+    setBusy(false);
+    setBusySessionId(null);
+  };
+
+  if (!account.setupDone) {
+    return (
+      <div className="h-full flex flex-col bg-ink text-fog">
+        <TitleBar />
+        <div className="flex-1 flex items-center justify-center p-6">
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md space-y-6">
+            <div className="text-center space-y-2">
+              <h1 className="text-3xl font-semibold tracking-tight">Xoder</h1>
+              <p className="text-dim text-sm">Set up once, then build.</p>
+            </div>
+            <div className="space-y-4 border border-edge rounded-2xl p-5 bg-panel">
+              <label className="block space-y-1.5">
+                <span className="text-sm text-dim">Your name</span>
+                <input autoFocus value={setupName} onChange={(e) => setSetupName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && finishSetup()}
+                  className="w-full bg-ink border border-edge rounded-xl px-3 py-2.5 text-sm outline-none focus:border-[#555]"
+                  placeholder="e.g. Davis" />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm text-dim">API key (optional)</span>
+                <input type="password" value={setupKey} onChange={(e) => setSetupKey(e.target.value)}
+                  className="w-full bg-ink border border-edge rounded-xl px-3 py-2.5 text-sm outline-none focus:border-[#555]"
+                  placeholder="sk-…" />
+              </label>
+              {setupError && <p className="text-xs text-red-400">{setupError}</p>}
+              <button onClick={finishSetup} disabled={!setupName.trim()}
+                className="w-full py-3 rounded-full bg-fog text-ink font-medium disabled:opacity-40">
+                Continue
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      </div>
+    );
+  }
+
+  const composer = (
+    <form
+      onSubmit={(e) => { e.preventDefault(); send(input); }}
+      className="xoder-composer max-w-2xl mx-auto flex flex-col gap-2 relative"
+    >
+      {slashSuggestions.length > 0 && (
+        <div className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-2xl border border-edge bg-[#111] shadow-2xl">
+          <div className="px-3 py-2 border-b border-edge text-[10px] uppercase tracking-wider text-dim">Skills</div>
+          <div className="max-h-56 overflow-y-auto">
+            {slashSuggestions.map((skill) => (
+              <button key={skill.id} type="button"
+                onClick={() => setInput('/' + skillCommand(skill.name) + ' ')}
+                className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-[#1a1a1a]">
+                <span className="min-w-0">
+                  <span className="block text-sm text-fog">/{skillCommand(skill.name)}</span>
+                  <span className="block text-xs text-dim truncate">{skill.description}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex items-center gap-2 px-1 flex-wrap">
+        <div className="relative">
+          <button type="button" onClick={() => { setModeMenuOpen((o) => !o); setModelMenuOpen(false); }}
+            className="rounded-full border border-edge bg-[#171717] px-3 py-1 text-xs text-dim hover:text-fog">
+            {mode[0].toUpperCase() + mode.slice(1)} ⌄
+          </button>
+          {modeMenuOpen && (
+            <div className="absolute bottom-full left-0 z-40 mb-2 w-36 rounded-xl border border-edge bg-[#111] p-1">
+              {(['build', 'plan', 'ask', 'debug', 'review', 'explain'] as const).map((m) => (
+                <button key={m} type="button" onClick={() => { setMode(m); setModeMenuOpen(false); }}
+                  className={'block w-full rounded-lg px-3 py-2 text-left text-xs capitalize ' + (mode === m ? 'bg-[#222] text-fog' : 'text-dim hover:bg-[#1a1a1a]')}>
+                  {m}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {models.length > 0 && (
+          <div className="relative">
+            <button type="button" onClick={() => { setModelMenuOpen((o) => !o); setModeMenuOpen(false); }}
+              className="max-w-[200px] truncate rounded-full border border-edge bg-[#171717] px-3 py-1 text-xs text-dim hover:text-fog">
+              {currentModel || 'Model'} ⌄
+            </button>
+            {modelMenuOpen && (
+              <div className="absolute bottom-full left-0 z-40 mb-2 max-h-48 w-64 overflow-y-auto rounded-xl border border-edge bg-[#111] p-1">
+                {models.map((m) => (
+                  <button key={m} type="button" onClick={() => { setModel(m); setModelMenuOpen(false); }}
+                    className={'block w-full rounded-lg px-3 py-2 text-left text-xs truncate ' + (currentModel === m ? 'bg-[#222] text-fog' : 'text-dim hover:bg-[#1a1a1a]')}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="relative">
+          <button type="button" onClick={() => setReasoningMenuOpen((o) => !o)}
+            className="rounded-full border border-edge bg-[#171717] px-3 py-1 text-xs text-dim hover:text-fog">
+            {reasoning} ⌄
+          </button>
+          {reasoningMenuOpen && (
+            <div className="absolute bottom-full left-0 z-40 mb-2 w-36 rounded-xl border border-edge bg-[#111] p-1">
+              {(['Ultimate', 'High', 'Medium', 'Balanced', 'Low'] as ReasoningLevel[]).map((r) => (
+                <button key={r} type="button" onClick={() => { setSettings({ ...settings, reasoning: r }); setReasoningMenuOpen(false); }}
+                  className={'block w-full rounded-lg px-3 py-2 text-left text-xs ' + (reasoning === r ? 'bg-[#222] text-fog' : 'text-dim hover:bg-[#1a1a1a]')}>
+                  {r}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="flex items-end gap-2">
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          rows={1}
+          placeholder="Ask Xoder to build, change, or explain something…"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              send(input);
+            }
+          }}
+          className="xoder-main-input flex-1 resize-none bg-transparent outline-none text-sm text-fog placeholder:text-dim"
+        />
+        {busy ? (
+          <button type="button" onClick={stopCurrentRun}
+            className="rounded-full border border-edge px-4 py-2 text-sm text-dim hover:text-fog">
+            Stop
+          </button>
+        ) : (
+          <button type="submit" disabled={!input.trim()}
+            className="xoder-run-button rounded-full px-5 py-2 text-sm font-medium disabled:opacity-40">
+            Run
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] text-dim px-1">Tip: type / to apply a skill · Ctrl+P sessions · Ctrl+Shift+A quick assistant</p>
+    </form>
+  );
+
+  return (
+    <div className={`xoder-shell h-full flex flex-col bg-ink text-fog overflow-hidden ${isElectron ? 'electron-window' : ''}`}>
+      <div className="xoder-topbar shrink-0 border-b border-edge flex items-center gap-3 px-4 bg-ink"
+        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
+        <button type="button" onClick={() => setSessionsOpen((o) => !o)} title="Toggle sessions (Ctrl+P)"
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-dim hover:text-fog hover:bg-[#1a1a1a]"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        </button>
+        <button onClick={() => setQuickOpen((v) => !v)} title="Quick assistant (Ctrl+Shift+A)"
+          className="inline-flex items-center gap-2 rounded-full border border-edge px-3 py-1.5 text-xs text-dim hover:text-fog hover:bg-[#1a1a1a]"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+          Quick assistant
+        </button>
+        {busy && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-[#141414] px-2.5 py-1 text-[11px] text-dim">
+            <IconSpinner className="animate-spin" /> Working
+          </span>
+        )}
+        <div className="flex-1" />
+        <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}><TitleBar /></div>
+      </div>
+
+      <div className="flex-1 flex min-h-0">
+        <nav className="xoder-rail w-14 shrink-0 border-r border-edge flex flex-col items-center py-3 gap-1 bg-ink">
+          <div className="w-8 h-8 rounded-lg bg-[#1a1a1a] border border-edge flex items-center justify-center text-fog text-xs font-bold mb-3">X</div>
+          {NAV.map((n) => (
+            <button key={n.id} title={n.label}
+              onClick={() => { if (n.id === 'chat') { setActivePanel(null); } else { setActivePanel(n.id as Exclude<View, 'chat'>); } }}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition ${
+                (n.id === 'chat' && !activePanel) || activePanel === n.id
+                  ? 'bg-[#1a1a1a] text-fog'
+                  : 'text-dim hover:text-fog hover:bg-[#141414]'
+              }`}>
+              {n.icon}
+            </button>
+          ))}
+          <div className="flex-1" />
+          <button title="New session (Ctrl+Shift+N)" onClick={newSession}
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-fog hover:bg-[#141414]">
+            <IconHome />
+          </button>
+          <div className="w-8 h-8 rounded-full bg-[#1a1a1a] border border-edge flex items-center justify-center text-xs font-bold text-fog mt-1" title={account.name}>
+            {account.name.slice(0, 1).toUpperCase()}
+          </div>
+        </nav>
+
+        {sessionsOpen && (
+          <aside className="xoder-conversations w-56 shrink-0 border-r border-edge flex flex-col bg-[#0e0e0e]">
+            <div className="p-3 border-b border-edge">
+              <button onClick={newSession} className="xoder-new-session w-full py-2.5 rounded-full text-sm font-medium">
+                New session
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-0.5">
+              {sessions.filter((s) => !s.archived).map((s) => (
+                <div key={s.id} className={`group flex items-center rounded-lg text-sm ${s.id === activeId ? 'bg-[#1a1a1a]' : 'hover:bg-[#141414]'}`}>
+                  <button onClick={() => { setActiveId(s.id); setActivePanel(null); setSessionsOpen(false); }}
+                    className="flex-1 text-left truncate px-2.5 py-2">{s.title}</button>
+                  <button onClick={() => removeSession(s.id)} className="px-2 opacity-0 group-hover:opacity-100 text-dim hover:text-fog">×</button>
+                </div>
+              ))}
+            </div>
+          </aside>
+        )}
+
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
+          {!activePanel && (
+            <>
+              <div className="xoder-chat-scroll flex-1 overflow-y-auto">
+                <div className="xoder-chat-content max-w-2xl mx-auto px-4 py-6 space-y-4">
+                  {!session && (
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                      className="xoder-center-brand flex flex-col min-h-[50vh] items-center justify-center gap-3">
+                      <h1 className="text-5xl md:text-6xl font-semibold tracking-[-0.04em] text-fog">Xoder</h1>
+                      <p className="text-dim text-sm">Ready when you are.</p>
+                    </motion.div>
+                  )}
+                  {activity.map((item, i) => (
+                    <Row key={i} item={item} />
+                  ))}
+                  {busy && activeId === busySessionId && (
+                    <div className="flex items-center gap-2 text-dim text-xs">
+                      <IconSpinner className="animate-spin" /> Working…
+                    </div>
+                  )}
+                  <div ref={endRef} />
+                </div>
+              </div>
+              <div className={'xoder-composer-wrap shrink-0 p-5 ' + (!session ? 'xoder-composer-empty' : 'border-t border-edge')}>
+                {composer}
+              </div>
+            </>
+          )}
+
+          {activePanel && (
+            <div className="absolute inset-0 z-20 bg-ink flex flex-col">
+              <div className="h-12 shrink-0 border-b border-edge flex items-center px-4 gap-3">
+                <button type="button" onClick={() => setActivePanel(null)} className="text-sm text-dim hover:text-fog">← Back</button>
+                <span className="text-sm font-medium capitalize">{activePanel}</span>
+              </div>
+              <div className="flex-1 min-h-0">
+                {activePanel === 'settings' && (
+                  <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
+                )}
+                {activePanel === 'skills' && <Skills enabled={skills} onChange={setSkills} />}
+                {activePanel === 'browser' && <Browser />}
+                {activePanel === 'terminal' && <Terminal cwd={workspace || '.'} onCwdChange={setWorkspace} />}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {quickOpen && (
+          <aside className="xoder-quick-panel w-80 shrink-0 border-l border-edge flex flex-col bg-[#0e0e0e]">
+            <div className="h-12 border-b border-edge flex items-center justify-between px-3">
+              <span className="text-sm font-medium">Quick assistant</span>
+              <button onClick={() => setQuickOpen(false)} className="text-dim hover:text-fog">×</button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3 space-y-2 text-sm">
+              {quickMessages.map((m, i) => (
+                <div key={i} className={m.role === 'user' ? 'text-right text-fog' : 'text-dim'}>{m.content}</div>
+              ))}
+            </div>
+            <form className="p-3 border-t border-edge" onSubmit={(e) => {
+              e.preventDefault();
+              const q = quickInput.trim();
+              if (!q) return;
+              setQuickMessages((ms) => [...ms, { role: 'user', content: q }, { role: 'assistant', content: 'Quick chat is best for short questions while a build runs. Use the main composer for full agent work.' }]);
+              setQuickInput('');
+            }}>
+              <input value={quickInput} onChange={(e) => setQuickInput(e.target.value)}
+                placeholder="Ask anything…"
+                className="w-full bg-ink border border-edge rounded-full px-3 py-2 text-sm outline-none focus:border-[#555]" />
+            </form>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Row({ item }: { item: ActivityItem }) {
+  if (item.kind === 'user') {
+    return <div className="ml-auto max-w-[85%] bg-[#1a1a1a] rounded-2xl px-3.5 py-2 text-sm">{item.text}</div>;
+  }
+  if (item.kind === 'error') {
+    return (
+      <div className="flex items-start gap-2 text-sm border border-red-500/40 bg-red-500/10 text-red-300 rounded-xl px-3 py-2">
+        <IconAlert className="shrink-0 mt-0.5" />
+        <span>{item.text}</span>
+      </div>
+    );
+  }
+  if (item.kind === 'tool') {
+    const label = toolLabel(item.call, item.result);
+    return (
+      <div className={`inline-flex items-center gap-2 text-xs font-mono rounded-lg border border-edge px-2.5 py-1.5 ${
+        item.status === 'running' ? 'text-dim' : item.result?.ok ? 'text-fog/80' : 'text-red-400'
+      }`}>
+        {item.status === 'running' ? <IconSpinner className="animate-spin" /> : item.result?.ok ? <IconCheck /> : <IconAlert />}
+        <span>{label}</span>
+      </div>
+    );
+  }
+  if (item.kind === 'options') {
+    return (
+      <div className="space-y-2 border border-edge rounded-xl p-3">
+        <p className="text-sm font-medium">{item.question}</p>
+        <div className="flex flex-wrap gap-2">
+          {item.options.map((o) => (
+            <span key={o.value} className="text-xs border border-edge rounded-full px-3 py-1 text-dim">{o.label}</span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="prose-x text-sm">
+      <ReactMarkdown>{item.text}</ReactMarkdown>
+    </div>
+  );
+}
