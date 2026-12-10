@@ -24,6 +24,7 @@ type Session = {
   id: string; title: string; messages: AgentMessage[]; activity: ActivityItem[];
   pinned?: boolean; archived?: boolean; createdAt?: number; updatedAt?: number; workspacePath?: string;
 };
+type AttachedFile = { name: string; path: string; mimeType: string; size: number; data: string; text?: string };
 type ActivityItem =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; call: ToolCall; result?: ToolResult; status: 'running' | 'done' }
@@ -87,6 +88,8 @@ export default function App() {
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [reasoningMenuOpen, setReasoningMenuOpen] = useState(false);
   const [input, setInput] = useState('');
+  const [attachments, setAttachments] = useState<AttachedFile[]>([]);
+  const [attaching, setAttaching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busySessionId, setBusySessionId] = useState<string | null>(null);
   const [sessionsOpen, setSessionsOpen] = useState(false);
@@ -242,7 +245,8 @@ export default function App() {
 
   const send = async (text: string) => {
     let q = text.trim();
-    if (!q || busy) return;
+    const filesToSend = attachments;
+    if ((!q && !filesToSend.length) || busy) return;
     if (!settings.key || !models.length) {
       setActivePanel('settings');
       return;
@@ -266,7 +270,10 @@ export default function App() {
       q = q.slice(slash[0].length).trim() || 'Use the ' + selectedSkill.name + ' skill.';
     }
 
+    const attachmentHint = filesToSend.length ? '\\n\\nAttached files: ' + filesToSend.map((f) => f.name).join(', ') : '';
+    const displayText = (q || 'Please inspect the attached file(s).') + attachmentHint;
     setInput('');
+    setAttachments([]);
     setBusy(true);
 
     let id = activeId;
@@ -276,13 +283,13 @@ export default function App() {
       id = newId;
       const now = Date.now();
       setSessions((s) => [
-        { id: newId, title: q.slice(0, 48), messages: [], activity: [{ kind: 'user', text: q }], createdAt: now, updatedAt: now, workspacePath: workspace },
+        { id: newId, title: (q || filesToSend[0]?.name || 'Attached files').slice(0, 48), messages: [], activity: [{ kind: 'user', text: displayText }], createdAt: now, updatedAt: now, workspacePath: workspace },
         ...s,
       ]);
       setActiveId(newId);
     } else {
       history = session?.messages ?? [];
-      patchSession(id, (s) => ({ ...s, activity: [...s.activity, { kind: 'user', text: q }] }));
+      patchSession(id, (s) => ({ ...s, activity: [...s.activity, { kind: 'user', text: displayText }] }));
     }
 
     const sid = id;
@@ -463,7 +470,9 @@ export default function App() {
         </div>
       </div>
 
+      {attachments.length > 0 && <div className="flex flex-wrap gap-2 px-2 pb-2">{attachments.map((file) => <span key={file.path} title={file.path} className="inline-flex max-w-full items-center gap-2 rounded-lg border border-edge bg-[#151515] px-2.5 py-1.5 text-xs text-dim"><span className="max-w-48 truncate">{file.name}</span><button type="button" aria-label={'Remove ' + file.name} onClick={() => setAttachments((all) => all.filter((f) => f.path !== file.path))} className="text-dim hover:text-fog">×</button></span>)}</div>}
       <div className="composer-shell flex items-end gap-2 rounded-[28px] border border-edge bg-[#111] px-3 py-2.5">
+        <button type="button" disabled={attaching || busy} title="Attach files" aria-label="Attach files" onClick={async () => { if (!window.xoder) return; setAttaching(true); try { const result = await window.xoder.selectFiles(); if (result.ok && result.files?.length) setAttachments((all) => [...all, ...result.files!].filter((file, index, list) => list.findIndex((item) => item.path === file.path) === index).slice(0, 10)); else if (result.error) alert(result.error); } finally { setAttaching(false); } }} className="mb-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-edge text-dim hover:text-fog disabled:opacity-40"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21.4 11.1 12.2 20.3a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -483,7 +492,7 @@ export default function App() {
             Stop
           </button>
         ) : (
-          <button type="submit" disabled={!input.trim()}
+          <button type="submit" disabled={!input.trim() && attachments.length === 0}
             className="shrink-0 rounded-full bg-fog text-ink px-5 py-2 text-sm font-medium disabled:opacity-35">
             Run
           </button>
