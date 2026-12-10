@@ -20,6 +20,7 @@ const PROVIDERS = [
 ];
 export default function SettingsPage({ settings, onChange, onResetAll }: Props) {
   const [provider, setProvider] = useState(() => PROVIDERS.find((p) => p.base && p.base === settings.base)?.id || 'custom');
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   useEffect(() => {
     setProvider(PROVIDERS.find((p) => p.base && p.base === settings.base)?.id || 'custom');
   }, [settings.base]);
@@ -29,10 +30,7 @@ export default function SettingsPage({ settings, onChange, onResetAll }: Props) 
     const selected = PROVIDERS.find((p) => p.id === id);
     if (selected?.base) set({ base: selected.base });
   };
-  const handleReset = () => {
-    if (!confirm('Reset Xoder? This permanently deletes your account, sessions, settings and skills.')) return;
-    if (confirm('Are you sure? This cannot be undone.')) onResetAll();
-  };
+  const handleReset = () => setResetConfirmOpen(true);
   return <div className="xoder-settings h-full overflow-y-auto">
     <div className="max-w-3xl mx-auto p-6 md:p-8 space-y-8">
       <motion.header initial={{opacity:0,y:10}} animate={{opacity:1,y:0}}>
@@ -57,6 +55,13 @@ export default function SettingsPage({ settings, onChange, onResetAll }: Props) 
         <label className="block space-y-1.5"><span className="text-xs text-dim">Default shell</span><select value={settings.shell} onChange={(e)=>set({shell:e.target.value as 'cmd'|'pwsh'})} className="w-full rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm outline-none focus:border-forge"><option value="cmd">Command Prompt</option><option value="pwsh">PowerShell</option></select></label>
       </section>
       <section className="xoder-settings-card xoder-danger-card rounded-2xl border border-red-500/20 bg-red-500/[.03] p-5 space-y-3"><h2 className="font-semibold">Reset local data</h2><p className="text-sm text-dim">Permanently clear account, sessions, settings and custom skills from this device.</p><button onClick={handleReset} className="rounded-xl border border-red-500/40 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10">Reset all data</button></section>
+      {resetConfirmOpen && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4" role="presentation" onMouseDown={(e)=>{if(e.target===e.currentTarget)setResetConfirmOpen(false);}}>
+        <section role="dialog" aria-modal="true" aria-labelledby="reset-title" className="w-full max-w-md rounded-2xl border border-edge bg-[#151515] p-5 shadow-2xl space-y-3">
+          <h2 id="reset-title" className="text-base font-semibold">Reset Xoder?</h2>
+          <p className="text-sm text-dim leading-relaxed">This permanently deletes your account, sessions, settings and skills stored by Xoder on this device. This cannot be undone.</p>
+          <div className="flex justify-end gap-2 pt-2"><button type="button" autoFocus onClick={()=>setResetConfirmOpen(false)} className="rounded-xl border border-edge px-4 py-2 text-sm text-dim hover:text-fog">Cancel</button><button type="button" onClick={()=>{setResetConfirmOpen(false);onResetAll();}} className="rounded-xl bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-400">Reset Xoder</button></div>
+        </section>
+      </div>}
       <p className="text-xs text-dim">Xoder 4.0 · API keys and workspace data are stored locally on this device.</p>
     </div>
   </div>;
