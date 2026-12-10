@@ -144,6 +144,26 @@ ipcMain.handle('storage:set', (_event, key, value) => {
   }
 });
 
+// Reset means a real clean restart, not just a renderer state update.
+ipcMain.handle('app:reset', () => {
+  try {
+    stopWorkspaceProcesses();
+    if (database) {
+      const reset = database.transaction(() => {
+        database.prepare('DELETE FROM messages').run();
+        database.prepare('DELETE FROM sessions').run();
+        database.prepare('DELETE FROM app_state').run();
+      });
+      reset();
+    }
+    app.relaunch();
+    setImmediate(() => app.exit(0));
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+});
+
 
 // Keep one application instance and let Chromium's built-in background throttling
 // reduce idle CPU use. Renderer/GPU processes are managed by Electron itself.
