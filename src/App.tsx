@@ -27,7 +27,7 @@ type Session = {
 type AttachedFile = { name: string; path: string; mimeType: string; size: number; data: string; text?: string };
 type ActivityItem =
   | { kind: 'text'; text: string }
-  | { kind: 'tool'; call: ToolCall; result?: ToolResult; status: 'running' | 'done' }
+  | { kind: 'tool'; call: ToolCall; result?: ToolResult; output?: string; status: 'running' | 'done' }
   | { kind: 'error'; text: string }
   | { kind: 'user'; text: string }
   | { kind: 'options'; question: string; options: { label: string; description?: string; value: string }[]; selected?: string };
@@ -316,6 +316,15 @@ export default function App() {
         patchSession(sid, (s) => ({
           ...s,
           activity: [...s.activity, { kind: 'tool', call: e.tool!, status: 'running' }],
+        }));
+      } else if (e.type === 'tool_output' && e.tool && e.output) {
+        patchSession(sid, (s) => ({
+          ...s,
+          activity: s.activity.map((a) =>
+            a.kind === 'tool' && a.call.id === e.tool!.id && a.status === 'running'
+              ? { ...a, output: (a.output || '') + e.output }
+              : a
+          ),
         }));
       } else if (e.type === 'tool_end' && e.tool && e.result) {
         patchSession(sid, (s) => ({
@@ -677,13 +686,32 @@ function Row({ item }: { item: ActivityItem }) {
   }
   if (item.kind === 'tool') {
     const label = toolLabel(item.call, item.result);
+    const details = item.result?.fileContent ?? item.result?.output ?? item.output ?? '';
+    const args = Object.entries(item.call.args || {});
+    const command = item.call.name === 'run_command' ? String(item.call.args.command || '') : '';
     return (
-      <div className={`inline-flex items-center gap-2 text-xs font-mono rounded-lg border border-edge px-2.5 py-1.5 ${
-        item.status === 'running' ? 'text-dim' : item.result?.ok ? 'text-fog/80' : 'text-red-400'
-      }`}>
-        {item.status === 'running' ? <IconSpinner className="animate-spin" /> : item.result?.ok ? <IconCheck /> : <IconAlert />}
-        <span>{label}</span>
-      </div>
+      <details className="group/action w-full text-sm">
+        <summary className="flex list-none cursor-pointer items-center gap-3 py-2 text-[#aaa] hover:text-[#eee] [&::-webkit-details-marker]:hidden">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[#888]">
+            {item.call.name === 'run_command' ? (
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.53v-2.08c-3.1.67-3.76-1.32-3.76-1.32-.5-1.28-1.23-1.62-1.23-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15.99 1.7 2.6 1.21 3.23.92.1-.72.39-1.21.7-1.49-2.48-.28-5.09-1.24-5.09-5.53 0-1.22.44-2.21 1.15-2.99-.12-.28-.5-1.42.11-2.95 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.55 0c2.11-1.44 3.05-1.14 3.05-1.14.61 1.53.23 2.67.11 2.95.72.78 1.15 1.77 1.15 2.99 0 4.3-2.61 5.25-5.1 5.52.4.35.75 1.03.75 2.08V22c0 .29.2.63.76.53A11.1 11.1 0 0 0 12 .9Z"/></svg>
+            )}
+          </span>
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {item.status === 'running' ? <IconSpinner className="animate-spin shrink-0" /> : item.result?.ok ? <IconCheck className="shrink-0" /> : <IconAlert className="shrink-0 text-red-400" />}
+          <span className="text-[10px] text-[#666] transition-transform group-open/action:rotate-180">⌄</span>
+        </summary>
+        <div className="ml-8 mb-3 space-y-3 border-l border-[#292929] pl-4 text-xs text-[#aaa]">
+          {command && <div className="space-y-1"><div className="uppercase tracking-wider text-[10px] text-[#666]">Command</div><pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-[#101010] p-3 font-mono text-[#ddd]">{command}</pre></div>}
+          {args.length > 0 && !command && <div className="space-y-1"><div className="uppercase tracking-wider text-[10px] text-[#666]">Action details</div><pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-[#101010] p-3 font-mono text-[#ccc]">{JSON.stringify(item.call.args, null, 2)}</pre></div>}
+          {item.result?.filePath && <div className="text-[#888]">File: <span className="text-[#bbb]">{item.result.filePath}</span></div>}
+          {details && <div className="space-y-1"><div className="uppercase tracking-wider text-[10px] text-[#666]">{item.result?.fileContent !== undefined ? 'File content' : item.call.name === 'run_command' ? 'Output' : 'Result'}</div><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#101010] p-3 font-mono text-[#ccc]">{details}</pre></div>}
+          {item.status === 'running' && !details && <div className="text-[#777]">Waiting for action output…</div>}
+          {item.result?.exitCode !== undefined && <div className="text-[#777]">Exit code: {item.result.exitCode}{item.result.durationMs !== undefined ? ' · ' + item.result.durationMs + ' ms' : ''}</div>}
+        </div>
+      </details>
     );
   }
   if (item.kind === 'options') {
