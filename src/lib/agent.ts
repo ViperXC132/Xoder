@@ -139,17 +139,19 @@ export async function runAgent(opts: {
 }): Promise<AgentMessage[]> {
   const { settings, userMessage, history, cwd, setCwd, signal, onEvent, approveTool } = opts;
   const mode = settings.mode || 'build';
-  const allowedToolNames = mode === 'review'
-    ? ['list_dir', 'read_file', 'get_cwd']
-    : mode === 'build' || mode === 'debug'
-      ? ['list_dir', 'read_file', 'write_file', 'create_folder', 'delete_path', 'rename_path', 'run_command', 'get_cwd', 'set_cwd']
-      : [];
+  const allowedToolNames = mode === 'build'
+    ? ['list_dir', 'read_file', 'write_file', 'create_folder', 'delete_path', 'rename_path', 'run_command', 'get_cwd', 'set_cwd']
+    : mode === 'debug'
+      ? ['list_dir', 'read_file', 'write_file', 'run_command', 'get_cwd']
+      : mode === 'review'
+        ? ['list_dir', 'read_file', 'get_cwd']
+        : [];
   const toolsEnabled = mode === 'build' || mode === 'debug' || mode === 'review';
   const modeInstructions: Record<NonNullable<AgentSettings['mode']>, string> = {
     build: 'MODE: BUILD. Implement the requested changes using the available tools. Verify important results. Inspect before acting; never guess commands, paths, flags, package managers, or project scripts. Run one command at a time and check its exit code. Avoid destructive or system-level commands unless the user explicitly requested the exact action.',
     plan: 'MODE: PLAN. Produce a concrete implementation plan only. Do not call tools, execute commands, or modify files.',
     ask: 'MODE: ASK. Answer the question directly. Do not call tools, execute commands, or modify files.',
-    debug: 'MODE: DEBUG. Reproduce or investigate the reported problem, identify its cause, then fix and verify it using tools. Inspect before acting; never guess commands, paths, flags, package managers, or project scripts. Run one command at a time and check its exit code. Avoid destructive or system-level commands unless the user explicitly requested the exact action.',
+    debug: 'MODE: DEBUG. ONLY investigate, reproduce, diagnose, and fix the reported bug. Inspect relevant files, run focused diagnostic/test commands, and make the smallest necessary code edits. Do not add unrelated features, restructure unrelated code, create folders, delete or move files, or change the workspace directory. Verify the fix with a relevant test or command. Never guess paths or commands.',
     review: 'MODE: REVIEW (READ-ONLY). Inspect source files and report bugs, risks, and improvements. Never modify, delete, rename, or execute anything.',
     explain: 'MODE: EXPLAIN. Explain the requested code or concept clearly. Do not call tools, execute commands, or modify files.',
   };
@@ -221,7 +223,7 @@ export async function runAgent(opts: {
       tool_calls: response.tool_calls,
     });
 
-    toolCalls = toolCalls.filter((call) => toolsEnabled && allowedToolNames.includes(call.name));
+    // Keep attempted calls so the executor can explicitly reject any tool outside this mode's allowlist.
 
     if (!toolCalls.length && response.content && toolsEnabled) {
       toolCalls = parseXmlToolCalls(response.content).filter((call) => allowedToolNames.includes(call.name));
