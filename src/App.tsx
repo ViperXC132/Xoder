@@ -308,8 +308,33 @@ export default function App() {
         patchSession(sid, (s) => {
           const act = [...s.activity];
           const last = act[act.length - 1];
-          if (last?.kind === 'text') act[act.length - 1] = { kind: 'text', text: last.text + e.text };
-          else act.push({ kind: 'text', text: e.text! });
+          const merged = (last?.kind === 'text' ? last.text : '') + e.text!;
+          const marker = merged.indexOf('<xoder-options>');
+          if (marker >= 0) {
+            const prefix = merged.slice(0, marker).trim();
+            const remainder = merged.slice(marker);
+            const match = remainder.match(/<xoder-options>([\\s\\S]*?)<\\/xoder-options>/i);
+            if (match) {
+              if (last?.kind === 'text') act.pop();
+              if (prefix) act.push({ kind: 'text', text: prefix });
+              try {
+                const parsed = JSON.parse(match[1]);
+                if (typeof parsed.question === 'string' && Array.isArray(parsed.options)) {
+                  const options = parsed.options.filter((o: any) => typeof o?.label === 'string' && typeof o?.value === 'string').slice(0, 5);
+                  if (options.length) act.push({ kind: 'options', question: parsed.question, options });
+                }
+              } catch { act.push({ kind: 'text', text: remainder }); }
+              const suffix = remainder.slice(match[0].length).trim();
+              if (suffix) act.push({ kind: 'text', text: suffix });
+            } else {
+              if (last?.kind === 'text') act.pop();
+              if (prefix) act.push({ kind: 'text', text: prefix });
+            }
+          } else if (last?.kind === 'text') {
+            act[act.length - 1] = { kind: 'text', text: merged };
+          } else {
+            act.push({ kind: 'text', text: merged });
+          }
           return { ...s, activity: act };
         });
       } else if (e.type === 'tool_start' && e.tool) {
@@ -331,7 +356,7 @@ export default function App() {
           ...s,
           activity: s.activity.map((a) =>
             a.kind === 'tool' && a.call.id === e.tool!.id && a.status === 'running'
-              ? { kind: 'tool' as const, call: e.tool!, result: e.result, status: 'done' as const }
+              ? { ...a, call: e.tool!, result: e.result, status: 'done' as const }
               : a
           ),
         }));
@@ -612,7 +637,7 @@ export default function App() {
                 <div className="xoder-chat-scroll flex-1 overflow-y-auto">
                   <div className="xoder-chat-content max-w-2xl mx-auto px-4 py-6 space-y-4">
                     {activity.map((item, i) => (
-                      <Row key={i} item={item} />
+                      <Row key={i} item={item} onSelectOption={(value) => setInput(value)} />
                     ))}
                     {busy && activeId === busySessionId && (
                       <div className="flex items-center gap-2 text-dim text-xs">
@@ -672,7 +697,7 @@ export default function App() {
   );
 }
 
-function Row({ item }: { item: ActivityItem }) {
+function Row({ item, onSelectOption }: { item: ActivityItem; onSelectOption: (value: string) => void }) {
   if (item.kind === 'user') {
     return <div className="ml-auto max-w-[85%] bg-[#1a1a1a] rounded-2xl px-3.5 py-2 text-sm">{item.text}</div>;
   }
@@ -689,6 +714,19 @@ function Row({ item }: { item: ActivityItem }) {
     const details = item.result?.fileContent ?? item.result?.output ?? item.output ?? '';
     const args = Object.entries(item.call.args || {});
     const command = item.call.name === 'run_command' ? String(item.call.args.command || '') : '';
+    if (item.call.name === 'write_file') {
+      return (
+        <div className="w-full space-y-2 py-2">
+          <div className="flex items-center gap-2 text-sm text-[#aaa]">
+            {item.status === 'running' ? <IconSpinner className="animate-spin shrink-0" /> : item.result?.ok ? <IconCheck className="shrink-0" /> : <IconAlert className="shrink-0 text-red-400" />}
+            <span>{label}</span>
+          </div>
+          {item.result?.fileContent !== undefined && <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[#292929] bg-[#101010] p-4 font-mono text-xs leading-relaxed text-[#ccc]">{item.result.fileContent}</pre>}
+          {item.status === 'running' && <div className="text-xs text-[#777]">Writing file…</div>}
+          {!item.result?.ok && item.result?.output && <div className="text-xs text-red-300">{item.result.output}</div>}
+        </div>
+      );
+    }
     return (
       <details className="group/action w-full text-sm">
         <summary className="flex list-none cursor-pointer items-center gap-3 py-2 text-[#aaa] hover:text-[#eee] [&::-webkit-details-marker]:hidden">
@@ -716,13 +754,25 @@ function Row({ item }: { item: ActivityItem }) {
   }
   if (item.kind === 'options') {
     return (
-      <div className="space-y-2 border border-edge rounded-xl p-3">
-        <p className="text-sm font-medium">{item.question}</p>
-        <div className="flex flex-wrap gap-2">
-          {item.options.map((o) => (
-            <span key={o.value} className="text-xs border border-edge rounded-full px-3 py-1 text-dim">{o.label}</span>
+      <div className="my-3 w-full max-w-xl space-y-3 rounded-2xl border border-[#303030] bg-[#141414] p-4 shadow-sm">
+        <div className="space-y-1">
+          <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#777]">A quick question</div>
+          <p className="text-[15px] font-medium leading-relaxed text-[#eee]">{item.question}</p>
+        </div>
+        <div className="space-y-2">
+          {item.options.map((o, index) => (
+            <button key={o.value} type="button" onClick={() => onSelectOption(o.value)}
+              className="group flex w-full items-start gap-3 rounded-xl border border-[#303030] bg-[#191919] px-3.5 py-3 text-left transition hover:border-[#666] hover:bg-[#202020] focus:outline-none focus:ring-2 focus:ring-[#777]">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#666] text-[10px] text-[#999] group-hover:border-[#aaa] group-hover:text-[#eee]">{String.fromCharCode(65 + index)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-[#e5e5e5]">{o.label}</span>
+                {o.description && <span className="mt-1 block text-xs leading-relaxed text-[#888]">{o.description}</span>}
+              </span>
+              <span className="pt-0.5 text-xs text-[#666] opacity-0 transition group-hover:opacity-100">Use this</span>
+            </button>
           ))}
         </div>
+        <p className="text-[11px] text-[#777]">Choose an option to place it in your message box. You can edit it before sending.</p>
       </div>
     );
   }
