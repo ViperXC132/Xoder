@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import TitleBar from './components/TitleBar';
 import Browser from './components/Browser';
@@ -33,8 +33,8 @@ type ActivityItem =
 type View = 'chat' | 'browser' | 'skills' | 'settings' | 'terminal';
 
 const DEFAULT_SKILLS: Skill[] = [
-  { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked to create a skill, design a reusable playbook. Emit <xoder-skill>{"name":"...","description":"...","instruction":"..."}</xoder-skill> when done.' },
-  { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding tasks clearly.', instruction: 'Prefer simple reliable solutions. Inspect before editing and verify changes.' },
+  { id: 'skill-creator', name: 'Skill Creator', description: 'Create reusable skills from a goal or workflow.', instruction: 'When asked to create a skill, design a reusable playbook.' },
+  { id: 'simple-work', name: 'Simple Work', description: 'Handle everyday coding tasks clearly.', instruction: 'Prefer simple reliable solutions.' },
 ];
 
 const DEFAULTS: Settings = {
@@ -42,6 +42,17 @@ const DEFAULTS: Settings = {
   models: 'anthropic/claude-sonnet-4\nopenai/gpt-4o\ngoogle/gemini-2.5-pro',
   autoApprove: true, maxToolRounds: 20, shell: 'cmd', reasoning: 'Balanced',
 };
+
+const SPLASH = [
+  'Ready when you are.',
+  'What should we build today?',
+  'Describe it. Xoder will ship it.',
+  'Files, folders, shell — handled.',
+  'From idea to running app.',
+  'Your autonomous software engineer.',
+  'Type / to load a skill.',
+  'Build · plan · debug · ship.',
+];
 
 const NAV: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'chat', label: 'Chat', icon: <IconChat /> },
@@ -87,6 +98,7 @@ export default function App() {
   const [setupError, setSetupError] = useState('');
   const [quickInput, setQuickInput] = useState('');
   const [quickMessages, setQuickMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
+  const [splashIndex, setSplashIndex] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const isElectron = !!window.xoder?.isElectron;
@@ -96,6 +108,7 @@ export default function App() {
   const reasoning = settings.reasoning ?? 'Balanced';
   const session = sessions.find((s) => s.id === activeId) ?? null;
   const activity = session?.activity ?? [];
+  const empty = !session;
 
   const slashMatch = input.match(/^\/([^\s]*)$/);
   const slashQuery = slashMatch?.[1]?.toLowerCase() ?? null;
@@ -111,6 +124,12 @@ export default function App() {
           );
   const skillCommand = (name: string) =>
     name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+  useEffect(() => {
+    if (!empty) return;
+    const t = window.setInterval(() => setSplashIndex((i) => (i + 1) % SPLASH.length), 3200);
+    return () => window.clearInterval(t);
+  }, [empty]);
 
   useEffect(() => {
     if (isElectron && window.xoder && !workspace) {
@@ -187,6 +206,7 @@ export default function App() {
           setQuickOpen(false);
           setModeMenuOpen(false);
           setModelMenuOpen(false);
+          setReasoningMenuOpen(false);
         }
         return;
       }
@@ -215,7 +235,6 @@ export default function App() {
         setSessionsOpen(false);
         setQuickOpen(false);
       }
-      else if (key === 'b' && !event.shiftKey) { event.preventDefault(); setSessionsOpen((o) => !o); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -371,7 +390,7 @@ export default function App() {
   const composer = (
     <form
       onSubmit={(e) => { e.preventDefault(); send(input); }}
-      className="xoder-composer max-w-2xl mx-auto flex flex-col gap-2 relative"
+      className="xoder-composer w-full max-w-2xl mx-auto relative"
     >
       {slashSuggestions.length > 0 && (
         <div className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-2xl border border-edge bg-[#111] shadow-2xl">
@@ -390,10 +409,11 @@ export default function App() {
           </div>
         </div>
       )}
-      <div className="flex items-center gap-2 px-1 flex-wrap">
+
+      <div className="flex flex-wrap items-center gap-2 px-1 pb-2">
         <div className="relative">
-          <button type="button" onClick={() => { setModeMenuOpen((o) => !o); setModelMenuOpen(false); }}
-            className="rounded-full border border-edge bg-[#171717] px-3 py-1 text-xs text-dim hover:text-fog">
+          <button type="button" onClick={() => { setModeMenuOpen((o) => !o); setModelMenuOpen(false); setReasoningMenuOpen(false); }}
+            className="rounded-full border border-edge bg-[#141414] px-3 py-1.5 text-xs text-dim hover:text-fog">
             {mode[0].toUpperCase() + mode.slice(1)} ⌄
           </button>
           {modeMenuOpen && (
@@ -409,8 +429,8 @@ export default function App() {
         </div>
         {models.length > 0 && (
           <div className="relative">
-            <button type="button" onClick={() => { setModelMenuOpen((o) => !o); setModeMenuOpen(false); }}
-              className="max-w-[200px] truncate rounded-full border border-edge bg-[#171717] px-3 py-1 text-xs text-dim hover:text-fog">
+            <button type="button" onClick={() => { setModelMenuOpen((o) => !o); setModeMenuOpen(false); setReasoningMenuOpen(false); }}
+              className="max-w-[180px] truncate rounded-full border border-edge bg-[#141414] px-3 py-1.5 text-xs text-dim hover:text-fog">
               {currentModel || 'Model'} ⌄
             </button>
             {modelMenuOpen && (
@@ -426,8 +446,8 @@ export default function App() {
           </div>
         )}
         <div className="relative">
-          <button type="button" onClick={() => setReasoningMenuOpen((o) => !o)}
-            className="rounded-full border border-edge bg-[#171717] px-3 py-1 text-xs text-dim hover:text-fog">
+          <button type="button" onClick={() => { setReasoningMenuOpen((o) => !o); setModeMenuOpen(false); setModelMenuOpen(false); }}
+            className="rounded-full border border-edge bg-[#141414] px-3 py-1.5 text-xs text-dim hover:text-fog">
             {reasoning} ⌄
           </button>
           {reasoningMenuOpen && (
@@ -442,7 +462,8 @@ export default function App() {
           )}
         </div>
       </div>
-      <div className="flex items-end gap-2">
+
+      <div className="composer-shell flex items-end gap-2 rounded-[28px] border border-edge bg-[#111] px-3 py-2.5">
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -454,21 +475,21 @@ export default function App() {
               send(input);
             }
           }}
-          className="xoder-main-input flex-1 resize-none bg-transparent outline-none text-sm text-fog placeholder:text-dim"
+          className="flex-1 min-w-0 resize-none bg-transparent outline-none text-sm text-fog placeholder:text-dim leading-relaxed px-2 py-2 max-h-36"
         />
         {busy ? (
           <button type="button" onClick={stopCurrentRun}
-            className="rounded-full border border-edge px-4 py-2 text-sm text-dim hover:text-fog">
+            className="shrink-0 rounded-full border border-edge px-4 py-2 text-sm text-dim hover:text-fog">
             Stop
           </button>
         ) : (
           <button type="submit" disabled={!input.trim()}
-            className="xoder-run-button rounded-full px-5 py-2 text-sm font-medium disabled:opacity-40">
+            className="shrink-0 rounded-full bg-fog text-ink px-5 py-2 text-sm font-medium disabled:opacity-35">
             Run
           </button>
         )}
       </div>
-      <p className="text-[11px] text-dim px-1">Tip: type / to apply a skill · Ctrl+P sessions · Ctrl+Shift+A quick assistant</p>
+      <p className="text-[11px] text-dim px-2 pt-2">Type / for skills · Ctrl+P sessions · Ctrl+Shift+A quick assistant</p>
     </form>
   );
 
@@ -481,7 +502,7 @@ export default function App() {
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
         </button>
-        <button onClick={() => setQuickOpen((v) => !v)} title="Quick assistant (Ctrl+Shift+A)"
+        <button onClick={() => setQuickOpen((v) => !v)} title="Quick assistant"
           className="inline-flex items-center gap-2 rounded-full border border-edge px-3 py-1.5 text-xs text-dim hover:text-fog hover:bg-[#1a1a1a]"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           Quick assistant
@@ -500,7 +521,7 @@ export default function App() {
           <div className="w-8 h-8 rounded-lg bg-[#1a1a1a] border border-edge flex items-center justify-center text-fog text-xs font-bold mb-3">X</div>
           {NAV.map((n) => (
             <button key={n.id} title={n.label}
-              onClick={() => { if (n.id === 'chat') { setActivePanel(null); } else { setActivePanel(n.id as Exclude<View, 'chat'>); } }}
+              onClick={() => { if (n.id === 'chat') setActivePanel(null); else setActivePanel(n.id as Exclude<View, 'chat'>); }}
               className={`w-10 h-10 rounded-xl flex items-center justify-center transition ${
                 (n.id === 'chat' && !activePanel) || activePanel === n.id
                   ? 'bg-[#1a1a1a] text-fog'
@@ -510,7 +531,7 @@ export default function App() {
             </button>
           ))}
           <div className="flex-1" />
-          <button title="New session (Ctrl+Shift+N)" onClick={newSession}
+          <button title="New session" onClick={newSession}
             className="w-10 h-10 rounded-xl flex items-center justify-center text-dim hover:text-fog hover:bg-[#141414]">
             <IconHome />
           </button>
@@ -540,39 +561,51 @@ export default function App() {
 
         <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
           {!activePanel && (
-            <>
-              <div className="xoder-chat-scroll flex-1 overflow-y-auto">
-                <div className="xoder-chat-content max-w-2xl mx-auto px-4 py-6 space-y-4">
-                  {!session && (
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                      className="xoder-center-brand flex flex-col min-h-[50vh] items-center justify-center gap-3">
-                      <h1 className="text-5xl md:text-6xl font-semibold tracking-[-0.04em] text-fog">Xoder</h1>
-                      <p className="text-dim text-sm">Ready when you are.</p>
-                    </motion.div>
-                  )}
-                  {activity.map((item, i) => (
-                    <Row key={i} item={item} />
-                  ))}
-                  {busy && activeId === busySessionId && (
-                    <div className="flex items-center gap-2 text-dim text-xs">
-                      <IconSpinner className="animate-spin" /> Working…
-                    </div>
-                  )}
-                  <div ref={endRef} />
+            empty ? (
+              <div className="flex-1 flex flex-col items-center justify-center px-4 pb-[12vh]">
+                <div className="text-center mb-10 space-y-3">
+                  <h1 className="text-5xl md:text-6xl font-semibold tracking-[-0.04em] text-fog">Xoder</h1>
+                  <div className="h-6 relative overflow-hidden">
+                    <AnimatePresence mode="wait">
+                      <motion.p
+                        key={splashIndex}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.35 }}
+                        className="text-dim text-sm absolute inset-x-0"
+                      >
+                        {SPLASH[splashIndex]}
+                      </motion.p>
+                    </AnimatePresence>
+                  </div>
                 </div>
+                <div className="w-full max-w-2xl">{composer}</div>
               </div>
-              <div className={'xoder-composer-wrap shrink-0 p-5 ' + (!session ? 'xoder-composer-empty' : 'border-t border-edge')}>
-                {composer}
-              </div>
-            </>
+            ) : (
+              <>
+                <div className="xoder-chat-scroll flex-1 overflow-y-auto">
+                  <div className="xoder-chat-content max-w-2xl mx-auto px-4 py-6 space-y-4">
+                    {activity.map((item, i) => (
+                      <Row key={i} item={item} />
+                    ))}
+                    {busy && activeId === busySessionId && (
+                      <div className="flex items-center gap-2 text-dim text-xs">
+                        <IconSpinner className="animate-spin" /> Working…
+                      </div>
+                    )}
+                    <div ref={endRef} />
+                  </div>
+                </div>
+                <div className="xoder-composer-wrap shrink-0 border-t border-edge p-4 bg-ink">
+                  {composer}
+                </div>
+              </>
+            )
           )}
 
           {activePanel && (
-            <div className="absolute inset-0 z-20 bg-ink flex flex-col">
-              <div className="h-12 shrink-0 border-b border-edge flex items-center px-4 gap-3">
-                <button type="button" onClick={() => setActivePanel(null)} className="text-sm text-dim hover:text-fog">← Back</button>
-                <span className="text-sm font-medium capitalize">{activePanel}</span>
-              </div>
+            <div className="absolute inset-0 z-20 bg-ink flex flex-col min-h-0">
               <div className="flex-1 min-h-0">
                 {activePanel === 'settings' && (
                   <SettingsPage settings={settings} onChange={setSettings} onResetAll={resetAll} />
@@ -600,7 +633,7 @@ export default function App() {
               e.preventDefault();
               const q = quickInput.trim();
               if (!q) return;
-              setQuickMessages((ms) => [...ms, { role: 'user', content: q }, { role: 'assistant', content: 'Quick chat is best for short questions while a build runs. Use the main composer for full agent work.' }]);
+              setQuickMessages((ms) => [...ms, { role: 'user', content: q }, { role: 'assistant', content: 'Use the main composer for full agent work.' }]);
               setQuickInput('');
             }}>
               <input value={quickInput} onChange={(e) => setQuickInput(e.target.value)}
