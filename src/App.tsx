@@ -303,40 +303,76 @@ export default function App() {
         ? '\nPreferred skills: ' + skills.filter((s) => s.enabled !== false).map((s) => s.name).join(', ')
         : '';
 
+    // Keep incomplete protocol markup out of the transcript until the closing tag arrives.
+    let pendingAssistantText = '';
+    const appendVisibleText = (value: string) => {
+      if (!value) return;
+      patchSession(sid, (s) => {
+        const act = [...s.activity];
+        const last = act[act.length - 1];
+        if (last?.kind === 'text') act[act.length - 1] = { kind: 'text', text: last.text + value };
+        else act.push({ kind: 'text', text: value });
+        return { ...s, activity: act };
+      });
+    };
+    const appendOptions = (question: string, options: { label: string; description?: string; value: string }[]) => {
+      patchSession(sid, (s) => ({ ...s, activity: [...s.activity, { kind: 'options', question, options }] }));
+    };
+    const consumeAssistantText = (chunk: string, final = false) => {
+      pendingAssistantText += chunk;
+      const openTag = '<xoder-options>';
+      const closeTag = '</xoder-options>';
+      for (;;) {
+        const marker = pendingAssistantText.indexOf(openTag);
+        if (marker < 0) {
+          if (final) {
+            // A trailing partial tag is protocol data, not user-facing text.
+            let keep = pendingAssistantText;
+            for (let n = Math.min(openTag.length - 1, keep.length); n > 0; n--) {
+              if (openTag.startsWith(keep.slice(-n))) { keep = keep.slice(0, -n); break; }
+            }
+            appendVisibleText(keep);
+            pendingAssistantText = '';
+          } else {
+            let hold = 0;
+            for (let n = Math.min(openTag.length - 1, pendingAssistantText.length); n > 0; n--) {
+              if (openTag.startsWith(pendingAssistantText.slice(-n))) { hold = n; break; }
+            }
+            const safe = pendingAssistantText.slice(0, pendingAssistantText.length - hold);
+            pendingAssistantText = pendingAssistantText.slice(safe.length);
+            appendVisibleText(safe);
+          }
+          return;
+        }
+        if (marker > 0) {
+          appendVisibleText(pendingAssistantText.slice(0, marker));
+          pendingAssistantText = pendingAssistantText.slice(marker);
+        }
+        const close = pendingAssistantText.indexOf(closeTag, openTag.length);
+        if (close < 0) {
+          if (final) pendingAssistantText = '';
+          return;
+        }
+        const payload = pendingAssistantText.slice(openTag.length, close);
+        try {
+          const parsed = JSON.parse(payload);
+          if (typeof parsed.question === 'string' && Array.isArray(parsed.options)) {
+            const options = parsed.options
+              .filter((o: any) => typeof o?.label === 'string' && typeof o?.value === 'string')
+              .slice(0, 5)
+              .map((o: any) => ({ label: o.label, description: typeof o.description === 'string' ? o.description : undefined, value: o.value }));
+            if (options.length) appendOptions(parsed.question, options);
+          }
+        } catch {
+          appendVisibleText('I couldn’t render that choice prompt. Please ask me to repeat the question.');
+        }
+        pendingAssistantText = pendingAssistantText.slice(close + closeTag.length);
+      }
+    };
+
     const onEvent = (e: AgentEvent) => {
       if (e.type === 'text' && e.text) {
-        patchSession(sid, (s) => {
-          const act = [...s.activity];
-          const last = act[act.length - 1];
-          const merged = (last?.kind === 'text' ? last.text : '') + e.text!;
-          const marker = merged.indexOf('<xoder-options>');
-          if (marker >= 0) {
-            const prefix = merged.slice(0, marker).trim();
-            const remainder = merged.slice(marker);
-            const match = remainder.match(/<xoder-options>([\s\S]*?)<\/xoder-options>/i);
-            if (match) {
-              if (last?.kind === 'text') act.pop();
-              if (prefix) act.push({ kind: 'text', text: prefix });
-              try {
-                const parsed = JSON.parse(match[1]);
-                if (typeof parsed.question === 'string' && Array.isArray(parsed.options)) {
-                  const options = parsed.options.filter((o: any) => typeof o?.label === 'string' && typeof o?.value === 'string').slice(0, 5);
-                  if (options.length) act.push({ kind: 'options', question: parsed.question, options });
-                }
-              } catch { act.push({ kind: 'text', text: remainder }); }
-              const suffix = remainder.slice(match[0].length).trim();
-              if (suffix) act.push({ kind: 'text', text: suffix });
-            } else {
-              if (last?.kind === 'text') act.pop();
-              if (prefix) act.push({ kind: 'text', text: prefix });
-            }
-          } else if (last?.kind === 'text') {
-            act[act.length - 1] = { kind: 'text', text: merged };
-          } else {
-            act.push({ kind: 'text', text: merged });
-          }
-          return { ...s, activity: act };
-        });
+        consumeAssistantText(e.text);
       } else if (e.type === 'tool_start' && e.tool) {
         patchSession(sid, (s) => ({
           ...s,
@@ -365,6 +401,8 @@ export default function App() {
           ...s,
           activity: [...s.activity, { kind: 'error', text: e.error || 'Error' }],
         }));
+      } else if (e.type === 'done') {
+        consumeAssistantText('', true);
       }
     };
 
@@ -714,19 +752,6 @@ function Row({ item, onSelectOption }: { item: ActivityItem; onSelectOption: (va
     const details = item.result?.fileContent ?? item.result?.output ?? item.output ?? '';
     const args = Object.entries(item.call.args || {});
     const command = item.call.name === 'run_command' ? String(item.call.args.command || '') : '';
-    if (item.call.name === 'write_file') {
-      return (
-        <div className="w-full space-y-2 py-2">
-          <div className="flex items-center gap-2 text-sm text-[#aaa]">
-            {item.status === 'running' ? <IconSpinner className="animate-spin shrink-0" /> : item.result?.ok ? <IconCheck className="shrink-0" /> : <IconAlert className="shrink-0 text-red-400" />}
-            <span>{label}</span>
-          </div>
-          {item.result?.fileContent !== undefined && <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-[#292929] bg-[#101010] p-4 font-mono text-xs leading-relaxed text-[#ccc]">{item.result.fileContent}</pre>}
-          {item.status === 'running' && <div className="text-xs text-[#777]">Writing file…</div>}
-          {!item.result?.ok && item.result?.output && <div className="text-xs text-red-300">{item.result.output}</div>}
-        </div>
-      );
-    }
     return (
       <details className="group/action w-full text-sm">
         <summary className="flex list-none cursor-pointer items-center gap-3 py-2 text-[#aaa] hover:text-[#eee] [&::-webkit-details-marker]:hidden">
