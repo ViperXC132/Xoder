@@ -270,7 +270,7 @@ export default function App() {
       q = q.slice(slash[0].length).trim() || 'Use the ' + selectedSkill.name + ' skill.';
     }
 
-    const attachmentHint = filesToSend.length ? '\\n\\nAttached files: ' + filesToSend.map((f) => f.name).join(', ') : '';
+    const attachmentHint = filesToSend.length ? '\n\nAttached files: ' + filesToSend.map((f) => f.name).join(', ') : '';
     const displayText = (q || 'Please inspect the attached file(s).') + attachmentHint;
     setInput('');
     setAttachments([]);
@@ -342,8 +342,15 @@ export default function App() {
           model: currentModel,
           autoApprove: settings.autoApprove,
           maxToolRounds: settings.maxToolRounds,
+          shell: settings.shell,
+          mode,
+          reasoning: reasoning === 'Ultimate' ? 'xhigh' : reasoning === 'High' ? 'high' : reasoning === 'Low' ? 'low' : 'medium',
         },
-        userMessage: q + skillHint + '\nMode: ' + mode,
+        userMessage: filesToSend.length ? [
+          { type: 'text', text: (q || 'Please inspect the attached file(s).') + skillHint + '\nMode: ' + mode + attachmentHint },
+          ...filesToSend.filter((f) => f.mimeType.startsWith('image/')).map((f) => ({ type: 'image_url' as const, image_url: { url: 'data:' + f.mimeType + ';base64,' + f.data } })),
+          ...filesToSend.filter((f) => !!f.text).map((f) => ({ type: 'text' as const, text: '\n\n--- Attached file: ' + f.name + ' ---\n' + f.text })),
+        ] : q + skillHint + '\nMode: ' + mode,
         history,
         cwd: workspace || '.',
         setCwd: setWorkspace,
