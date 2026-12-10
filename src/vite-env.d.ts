@@ -17,6 +17,7 @@ interface XoderAPI {
   exists: (targetPath: string) => Promise<{ ok: boolean; exists?: boolean }>;
   selectFolder: () => Promise<{ ok: boolean; path?: string }>;
   selectFile: () => Promise<{ ok: boolean; path?: string }>;
+  selectFiles: () => Promise<{ ok: boolean; files?: { name: string; path: string; mimeType: string; size: number; data: string; text?: string }[]; error?: string }>;
 
   exec: (command: string, cwd?: string, shellType?: 'cmd' | 'pwsh' | 'powershell', requestId?: string) => Promise<{
     ok: boolean;
