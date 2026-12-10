@@ -427,6 +427,25 @@ ipcMain.handle('fs:selectFile', async () => {
   return { ok: true, path: result.filePaths[0] };
 });
 
+ipcMain.handle('fs:selectFiles', async () => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow, { properties: ['openFile', 'multiSelections'] });
+    if (result.canceled || !result.filePaths.length) return { ok: true, files: [] };
+    const files = [];
+    for (const filePath of result.filePaths.slice(0, 10)) {
+      const stat = await fs.stat(filePath);
+      if (!stat.isFile() || stat.size > 8 * 1024 * 1024) continue;
+      const name = path.basename(filePath);
+      const ext = path.extname(name).toLowerCase();
+      const mimeTypes = { '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.webp':'image/webp', '.txt':'text/plain', '.md':'text/markdown', '.json':'application/json', '.js':'text/javascript', '.jsx':'text/javascript', '.ts':'text/plain', '.tsx':'text/plain', '.css':'text/css', '.html':'text/html', '.xml':'application/xml', '.yml':'text/yaml', '.yaml':'text/yaml', '.py':'text/x-python', '.cs':'text/plain', '.java':'text/plain', '.c':'text/plain', '.cpp':'text/plain', '.h':'text/plain', '.sql':'text/plain', '.sh':'text/plain', '.bat':'text/plain', '.ps1':'text/plain', '.log':'text/plain', '.csv':'text/csv' };
+      const mimeType = mimeTypes[ext] || 'application/octet-stream';
+      const data = await fs.readFile(filePath);
+      files.push({ name, path: filePath, mimeType, size: stat.size, data: data.toString('base64'), text: mimeType.startsWith('text/') || mimeType === 'application/json' || mimeType === 'application/xml' || mimeType === 'text/yaml' ? data.toString('utf8') : undefined });
+    }
+    return { ok: true, files };
+  } catch (error) { return { ok: false, error: error.message }; }
+});
+
 ipcMain.handle('shell:exec', (_e, command, cwd, shellType = 'cmd', requestId) => {
   return new Promise((resolve) => {
     const isWin = process.platform === 'win32';

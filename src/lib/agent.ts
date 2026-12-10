@@ -38,7 +38,7 @@ async function chatCompletion(
     model: s.model,
     messages,
     stream: false,
-    temperature: 0.3,
+    temperature: 0.1,
     ...(s.reasoning ? { reasoning: { effort: s.reasoning } } : {}),
   };
   if (useTools) {
@@ -89,7 +89,7 @@ export async function streamText(
       model: s.model,
       messages,
       stream: true,
-      temperature: 0.4,
+      temperature: 0.2,
       ...(s.reasoning ? { reasoning: { effort: s.reasoning } } : {}),
     }),
   });
@@ -146,10 +146,10 @@ export async function runAgent(opts: {
       : [];
   const toolsEnabled = mode === 'build' || mode === 'debug' || mode === 'review';
   const modeInstructions: Record<NonNullable<AgentSettings['mode']>, string> = {
-    build: 'MODE: BUILD. Implement the requested changes using the available tools. Verify important results.',
+    build: 'MODE: BUILD. Implement the requested changes using the available tools. Verify important results. Inspect before acting; never guess commands, paths, flags, package managers, or project scripts. Run one command at a time and check its exit code. Avoid destructive or system-level commands unless the user explicitly requested the exact action.',
     plan: 'MODE: PLAN. Produce a concrete implementation plan only. Do not call tools, execute commands, or modify files.',
     ask: 'MODE: ASK. Answer the question directly. Do not call tools, execute commands, or modify files.',
-    debug: 'MODE: DEBUG. Reproduce or investigate the reported problem, identify its cause, then fix and verify it using tools.',
+    debug: 'MODE: DEBUG. Reproduce or investigate the reported problem, identify its cause, then fix and verify it using tools. Inspect before acting; never guess commands, paths, flags, package managers, or project scripts. Run one command at a time and check its exit code. Avoid destructive or system-level commands unless the user explicitly requested the exact action.',
     review: 'MODE: REVIEW (READ-ONLY). Inspect source files and report bugs, risks, and improvements. Never modify, delete, rename, or execute anything.',
     explain: 'MODE: EXPLAIN. Explain the requested code or concept clearly. Do not call tools, execute commands, or modify files.',
   };
