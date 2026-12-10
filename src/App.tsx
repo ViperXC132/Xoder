@@ -313,7 +313,7 @@ export default function App() {
           if (marker >= 0) {
             const prefix = merged.slice(0, marker).trim();
             const remainder = merged.slice(marker);
-            const match = remainder.match(/<xoder-options>([\\s\\S]*?)<\\/xoder-options>/i);
+            const match = remainder.match(/<xoder-options>([\s\S]*?)<\/xoder-options>/i);
             if (match) {
               if (last?.kind === 'text') act.pop();
               if (prefix) act.push({ kind: 'text', text: prefix });
