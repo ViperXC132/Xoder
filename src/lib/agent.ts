@@ -226,7 +226,7 @@ export async function runAgent(opts: {
     // Keep attempted calls so the executor can explicitly reject any tool outside this mode's allowlist.
 
     if (!toolCalls.length && response.content && toolsEnabled) {
-      toolCalls = parseXmlToolCalls(response.content).filter((call) => allowedToolNames.includes(call.name));
+      toolCalls = parseXmlToolCalls(response.content);
     }
 
     if (response.content && !toolCalls.length) {
