@@ -39,6 +39,8 @@ export interface ToolResult {
   durationMs?: number;
   filePath?: string;
   fileContent?: string;
+  additions?: number;
+  deletions?: number;
 }
 
 export const TOOL_DEFINITIONS = [
@@ -179,6 +181,45 @@ function shortName(p: string): string {
   return parts[parts.length - 1] || p;
 }
 
+function countLineChanges(previous: string, next: string): { additions: number; deletions: number } {
+  const lines = (value: string) => {
+    const result = value.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    if (result[result.length - 1] === '') result.pop();
+    return result;
+  };
+  const oldLines = lines(previous);
+  const newLines = lines(next);
+  if (!oldLines.length) return { additions: newLines.length, deletions: 0 };
+  if (!newLines.length) return { additions: 0, deletions: oldLines.length };
+
+  // Exact LCS-based counts for typical source files, with bounded memory/time.
+  if (oldLines.length * newLines.length <= 1_000_000) {
+    let previousRow = new Uint32Array(newLines.length + 1);
+    let currentRow = new Uint32Array(newLines.length + 1);
+    for (let i = 1; i <= oldLines.length; i++) {
+      for (let j = 1; j <= newLines.length; j++) {
+        currentRow[j] = oldLines[i - 1] === newLines[j - 1]
+          ? previousRow[j - 1] + 1
+          : Math.max(previousRow[j], currentRow[j - 1]);
+      }
+      const swap = previousRow;
+      previousRow = currentRow;
+      currentRow = swap;
+      currentRow.fill(0);
+    }
+    const unchanged = previousRow[newLines.length];
+    return { additions: newLines.length - unchanged, deletions: oldLines.length - unchanged };
+  }
+
+  // Large-file fallback avoids allocating an unbounded diff matrix.
+  let prefix = 0;
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < oldLines.length - prefix && suffix < newLines.length - prefix &&
+    oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]) suffix++;
+  return { additions: newLines.length - prefix - suffix, deletions: oldLines.length - prefix - suffix };
+}
+
 export async function executeTool(
   call: ToolCall,
   cwd: string,
@@ -226,9 +267,19 @@ export async function executeTool(
         if (parent && parent !== p) await api.createFolder(parent);
         const previous = await api.readFile(p);
         const existed = previous.ok;
-        const res = await api.writeFile(p, call.args.content ?? '');
+        const nextContent = call.args.content ?? '';
+        const changes = countLineChanges(existed ? previous.content ?? '' : '', nextContent);
+        const res = await api.writeFile(p, nextContent);
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `${existed ? 'Updated' : 'Created'} ${shortName(p)}`, filePath: p, fileContent: call.args.content ?? '' };
+        return {
+          id: call.id,
+          name: call.name,
+          ok: true,
+          output: `${shortName(p)} +${changes.additions} -${changes.deletions}`,
+          filePath: p,
+          fileContent: nextContent,
+          ...changes,
+        };
       }
 
       case 'create_folder': {
@@ -347,7 +398,7 @@ export function parseXmlToolCalls(content: string): ToolCall[] {
 export function toolLabel(call: ToolCall, result?: ToolResult): string {
   const a = call.args;
   switch (call.name) {
-    case 'write_file': return result?.ok ? result.output : `Create ${shortName(a.path || '')}`;
+    case 'write_file': return result?.ok ? result.output : `Write ${shortName(a.path || '')}`;
     case 'read_file': return `Read ${shortName(a.path || '')}`;
     case 'delete_path': return result?.ok ? `Deleted ${shortName(a.path || '')}` : `Delete ${shortName(a.path || '')}`;
     case 'create_folder': return result?.ok ? `Created ${shortName(a.path || '')}/` : `Create folder`;
