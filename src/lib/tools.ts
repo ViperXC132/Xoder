@@ -224,9 +224,11 @@ export async function executeTool(
         const p = resolvePath(call.args.path, cwd);
         const parent = p.replace(/[\\/][^\\/]+$/, '');
         if (parent && parent !== p) await api.createFolder(parent);
+        const previous = await api.readFile(p);
+        const existed = previous.ok;
         const res = await api.writeFile(p, call.args.content ?? '');
         if (!res.ok) return { id: call.id, name: call.name, ok: false, output: res.error || 'Failed' };
-        return { id: call.id, name: call.name, ok: true, output: `Wrote ${shortName(p)}`, filePath: p, fileContent: call.args.content ?? '' };
+        return { id: call.id, name: call.name, ok: true, output: `${existed ? 'Updated' : 'Created'} ${shortName(p)}`, filePath: p, fileContent: call.args.content ?? '' };
       }
 
       case 'create_folder': {
@@ -345,7 +347,7 @@ export function parseXmlToolCalls(content: string): ToolCall[] {
 export function toolLabel(call: ToolCall, result?: ToolResult): string {
   const a = call.args;
   switch (call.name) {
-    case 'write_file': return result?.ok ? `Wrote ${shortName(a.path || '')}` : `Write ${shortName(a.path || '')}`;
+    case 'write_file': return result?.ok ? result.output : `Create ${shortName(a.path || '')}`;
     case 'read_file': return `Read ${shortName(a.path || '')}`;
     case 'delete_path': return result?.ok ? `Deleted ${shortName(a.path || '')}` : `Delete ${shortName(a.path || '')}`;
     case 'create_folder': return result?.ok ? `Created ${shortName(a.path || '')}/` : `Create folder`;
