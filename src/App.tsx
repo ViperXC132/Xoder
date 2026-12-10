@@ -803,7 +803,7 @@ function Row({ item, onSelectOption }: { item: ActivityItem; onSelectOption: (va
   }
   return (
     <div className="prose-x text-sm">
-      <ReactMarkdown>{item.text}</ReactMarkdown>
+      <ReactMarkdown>{item.text.replace(/<xoder-options>[\\s\\S]*?(?:<\\/xoder-options>|$)/gi, '').replace(/<\\/?xoder-options>/gi, '')}</ReactMarkdown>
     </div>
   );
 }
