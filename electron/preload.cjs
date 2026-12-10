@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('xoder', {
 
   // App helpers
   getPath: (name) => ipcRenderer.invoke('app:getPath', name),
+  resetApp: () => ipcRenderer.invoke('app:reset'),
 
   // Platform info
   platform: process.platform,
