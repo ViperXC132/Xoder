@@ -35,6 +35,7 @@ interface XoderAPI {
   openBrowserWindow: () => Promise<{ ok: boolean; error?: string }>;
   onBrowserNewTab: (cb: (url: string) => void) => () => void;
   getPath: (name: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  resetApp: () => Promise<{ ok: boolean; error?: string }>;
 
   storageGet: (key: string) => Promise<{ ok: boolean; value?: string | null; error?: string }>;
   storageSet: (key: string, value: string) => Promise<{ ok: boolean; error?: string }>;
